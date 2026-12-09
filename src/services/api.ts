@@ -1,6 +1,29 @@
 import axios, { AxiosError } from "axios";
 import { GRAPH_API_BASE, THREADS_API_BASE } from "../constants.js";
 
+/**
+ * Graph and Threads responses copy the request's access_token into
+ * paging.next / paging.previous. Remove it so tokens never leave this process.
+ */
+export function scrubPaging<T>(data: T): T {
+  const strip = (url?: string): string | undefined => {
+    if (!url) return url;
+    try {
+      const parsed = new URL(url);
+      parsed.searchParams.delete("access_token");
+      return parsed.toString();
+    } catch {
+      return url;
+    }
+  };
+  const paging = (data as { paging?: { next?: string; previous?: string } } | null)?.paging;
+  if (paging) {
+    if (paging.next) paging.next = strip(paging.next);
+    if (paging.previous) paging.previous = strip(paging.previous);
+  }
+  return data;
+}
+
 /** Thrown for problems the caller must fix, such as a missing token or page grant. */
 export class MetaUserError extends Error {
   constructor(message: string) {
@@ -36,7 +59,7 @@ export class MetaApiClient {
       params: { access_token: this.userToken, ...params },
       timeout: 30000,
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   async getWithToken<T>(
@@ -49,7 +72,7 @@ export class MetaApiClient {
       timeout: 30000,
     });
     try {
-      return (await request(token)).data as T;
+      return scrubPaging((await request(token)).data) as T;
     } catch (error) {
       const detail = (error as AxiosError<{ error?: { code?: number; error_subcode?: number } }>)?.response?.data?.error;
       const pages = [...this.pageTokenCache.entries()].filter(([, cached]) => cached === token);
@@ -67,7 +90,7 @@ export class MetaApiClient {
         if (this.pageTokenRefreshes.get(pageId) === refresh) this.pageTokenRefreshes.delete(pageId);
       }
       // Call the raw request once, not getWithToken, so a second error cannot recurse.
-      return (await request(freshToken)).data as T;
+      return scrubPaging((await request(freshToken)).data) as T;
     }
   }
 
@@ -197,7 +220,7 @@ export class MetaApiClient {
       params: { access_token: token, ...params },
       timeout: 30000,
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   async threadsPost<T>(path: string, fields: Record<string, unknown> = {}): Promise<T> {

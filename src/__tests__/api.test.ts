@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MetaApiClient } from "../services/api.js";
+import { MetaApiClient, scrubPaging } from "../services/api.js";
 import { handleApiError, errorResult, formatCurrency, formatBudget, formatDate, formatNumber, truncate, buildPaginationNote } from "../services/utils.js";
 import { AxiosError } from "axios";
 import { CHARACTER_LIMIT, GRAPH_API_BASE, THREADS_API_BASE } from "../constants.js";
@@ -284,5 +284,33 @@ describe("utility functions", () => {
     it("returns empty without cursor", () => {
       expect(buildPaginationNote(20)).toBe("");
     });
+  });
+});
+
+describe("scrubPaging", () => {
+  it("removes access_token from paging.next and paging.previous", () => {
+    const out = scrubPaging({
+      data: [],
+      paging: {
+        next: "https://graph.facebook.com/v25.0/1/posts?access_token=SECRET&after=abc&limit=5",
+        previous: "https://graph.facebook.com/v25.0/1/posts?access_token=SECRET&before=xyz",
+        cursors: { after: "abc", before: "xyz" },
+      },
+    });
+    expect(out.paging.next).not.toContain("SECRET");
+    expect(out.paging.previous).not.toContain("SECRET");
+    expect(out.paging.next).toContain("after=abc");
+    expect(out.paging.next).toContain("limit=5");
+    expect(out.paging.cursors).toEqual({ after: "abc", before: "xyz" });
+  });
+
+  it("passes through responses without paging", () => {
+    expect(scrubPaging({ id: "1" })).toEqual({ id: "1" });
+    expect(scrubPaging(null)).toBeNull();
+  });
+
+  it("leaves an unparseable URL unchanged", () => {
+    const out = scrubPaging({ paging: { next: "not a url" } });
+    expect(out.paging.next).toBe("not a url");
   });
 });
