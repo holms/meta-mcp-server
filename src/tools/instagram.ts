@@ -611,7 +611,7 @@ Note: account_repost_count (Dec 2025) returns the total number of reposts across
   - period (string): 'day', 'week', 'days_28', 'month', 'lifetime' (lifetime only for demographic metrics)
   - since (string, optional): Start date YYYY-MM-DD
   - until (string, optional): End date YYYY-MM-DD
-  - breakdown (string, optional): For demographic metrics: 'age', 'city', 'country', 'gender'
+  - breakdown (string, optional): For demographic metrics: 'age', 'city', 'country', 'gender'. For interaction metrics: 'media_product_type' (posts / reels / stories / live)
   - timeframe (string, optional): For demographic metrics: 'last_14_days', 'last_30_days', 'last_90_days', 'this_month', 'this_week'
 
 Note: demographic metrics require 100+ followers. online_followers only available for last 30 days.`,
@@ -626,7 +626,7 @@ Note: demographic metrics require 100+ followers. online_followers only availabl
           metric_type: z.enum(["time_series", "total_value"]).default("total_value").describe("Aggregation type supported by the requested metrics"),
           since: z.string().optional(),
           until: z.string().optional(),
-          breakdown: z.enum(["age", "city", "country", "gender"]).optional().describe("For demographic metrics only"),
+          breakdown: z.enum(["age", "city", "country", "gender", "media_product_type"]).optional().describe("Demographic metrics: age, city, country, gender. Interaction metrics (total_interactions, likes, comments, shares, saves, reposts, reach, views): media_product_type splits by posts / reels / stories / live"),
           timeframe: z.enum(["last_14_days", "last_30_days", "last_90_days", "prev_month", "this_month", "this_week"]).optional().describe("For demographic metrics only"),
           response_format: ResponseFormatSchema,
         })
