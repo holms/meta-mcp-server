@@ -10,14 +10,78 @@ import { registerChartTools } from "../tools/charts.js";
 
 describe("remaining documented contracts", () => {
   const tools = new Map<string, any>();
-  const get = vi.fn(); const getWithToken = vi.fn(); const cachePageToken = vi.fn();
+  const get = vi.fn(); const post = vi.fn(); const getWithToken = vi.fn(); const cachePageToken = vi.fn();
   beforeEach(() => {
-    tools.clear(); get.mockReset().mockResolvedValue({ data: [] }); getWithToken.mockReset(); cachePageToken.mockReset();
+    tools.clear(); get.mockReset().mockResolvedValue({ data: [] }); post.mockReset().mockResolvedValue({ id: "created" }); getWithToken.mockReset(); cachePageToken.mockReset();
     const server = { registerTool(name: string, config: any, run: any) { tools.set(name, { config, run }); } } as unknown as McpServer;
-    const client = { get, getWithToken, cachePageToken, requirePageToken: () => "page-token" } as unknown as MetaApiClient;
+    const client = { get, post, getWithToken, cachePageToken, requirePageToken: () => "page-token" } as unknown as MetaApiClient;
     registerAdsTools(server, client); registerPageTools(server, client); registerInstagramTools(server, client); registerUtilityTools(server, client); registerChartTools(server);
   });
   const call = (name: string, args: any) => { const t = tools.get(name); return t.run(t.config.inputSchema.parse(args)); };
+  it("passes bid strategy through campaign creation and updates", async () => {
+    await call("meta_create_campaign", {
+      ad_account_id: "act_1",
+      name: "Campaign",
+      objective: "OUTCOME_TRAFFIC",
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    });
+    expect(post).toHaveBeenLastCalledWith("/act_1/campaigns", expect.objectContaining({
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    }));
+
+    await call("meta_update_campaign", {
+      campaign_id: "c",
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    });
+    expect(post).toHaveBeenLastCalledWith("/c", expect.objectContaining({
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    }));
+  });
+  it("passes bid, promoted object, and DSA fields through ad set creation", async () => {
+    await call("meta_create_adset", {
+      ad_account_id: "act_1",
+      campaign_id: "c",
+      name: "Ad set",
+      billing_event: "IMPRESSIONS",
+      optimization_goal: "LANDING_PAGE_VIEWS",
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+      promoted_object: { page_id: "p", smart_pse_enabled: false },
+      dsa_beneficiary: "Beneficiary",
+      dsa_payor: "Payor",
+      targeting: { geo_locations: { countries: ["LT"] } },
+    });
+    expect(post).toHaveBeenLastCalledWith("/act_1/adsets", expect.objectContaining({
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+      promoted_object: { page_id: "p", smart_pse_enabled: false },
+      dsa_beneficiary: "Beneficiary",
+      dsa_payor: "Payor",
+    }));
+  });
+  it("passes bid and DSA fields through ad set updates", async () => {
+    await call("meta_update_adset", {
+      adset_id: "a",
+      bid_strategy: "LOWEST_COST_WITH_BID_CAP",
+      bid_amount: 500,
+      dsa_beneficiary: "Beneficiary",
+      dsa_payor: "Payor",
+    });
+    expect(post).toHaveBeenLastCalledWith("/a", expect.objectContaining({
+      bid_strategy: "LOWEST_COST_WITH_BID_CAP",
+      bid_amount: 500,
+      dsa_beneficiary: "Beneficiary",
+      dsa_payor: "Payor",
+    }));
+  });
+  it("requests ad delivery configuration fields", async () => {
+    await call("meta_get_campaign", { campaign_id: "c", response_format: "json" });
+    expect(get.mock.calls[0][1].fields.split(",")).toContain("bid_strategy");
+
+    await call("meta_get_adset", { adset_id: "a", response_format: "json" });
+    const fields = get.mock.calls[1][1].fields.split(",");
+    for (const field of ["bid_strategy", "promoted_object", "destination_type", "dsa_beneficiary", "dsa_payor"]) {
+      expect(fields).toContain(field);
+    }
+  });
   it("requests supported saved audience bounds and renders them", async () => {
     get.mockResolvedValue({ data: [{ id: "a", name: "Audience", approximate_count_lower_bound: 0, approximate_count_upper_bound: 20 }] });
     const result = await call("meta_list_saved_audiences", { ad_account_id: "act_1" });

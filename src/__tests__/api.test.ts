@@ -152,6 +152,28 @@ describe("handleApiError", () => {
     expect(result).toContain("developers.facebook.com/tools/explorer");
   });
 
+  it("prefers user messages and includes blame fields for validation errors", () => {
+    const error = new AxiosError("Request failed");
+    (error as any).response = {
+      status: 400,
+      data: {
+        error: {
+          code: 100,
+          error_subcode: 3858081,
+          message: "Invalid parameter",
+          error_user_msg: "Enter the person or organization being promoted by an ad.",
+          error_data: { blame_field_specs: [["dsa_beneficiary"], ["dsa_payor"]] },
+        },
+      },
+    };
+    const result = handleApiError(error);
+    expect(result).toContain("100/3858081");
+    expect(result).toContain("Enter the person or organization being promoted");
+    expect(result).not.toContain("Invalid parameter");
+    expect(result).toContain("dsa_beneficiary");
+    expect(result).toContain("dsa_payor");
+  });
+
   it("handles 401 without Meta error body", () => {
     const error = new AxiosError("Unauthorized");
     (error as any).response = { status: 401, data: {} };

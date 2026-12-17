@@ -205,6 +205,7 @@ Args:
   - daily_budget (number, optional): Daily budget in account currency cents
   - lifetime_budget (number, optional): Lifetime budget in cents (requires stop_time)
   - stop_time (string, optional): ISO 8601 end date (required for lifetime budget)
+  - bid_strategy (string, optional): Bid strategy. Use LOWEST_COST_WITHOUT_CAP unless a cap is required.
   - special_ad_categories (string[], optional): Required for housing, employment, credit ads
 
 Note: For OUTCOME_SALES objective, Advantage+ Shopping campaigns are available. These use Meta's AI to optimize targeting and placements automatically. Create a standard campaign first, then use meta_migrate_campaign_to_advantage_plus to convert it.
@@ -228,6 +229,10 @@ Returns the new campaign ID.`,
           daily_budget: z.number().int().positive().optional().describe("Daily budget in cents"),
           lifetime_budget: z.number().int().positive().optional().describe("Lifetime budget in cents"),
           stop_time: z.string().optional().describe("End datetime ISO 8601 (required with lifetime_budget)"),
+          bid_strategy: z
+            .enum(["LOWEST_COST_WITHOUT_CAP", "LOWEST_COST_WITH_BID_CAP", "COST_CAP", "LOWEST_COST_WITH_MIN_ROAS"])
+            .optional()
+            .describe("Bid strategy. LOWEST_COST_WITHOUT_CAP does not require bid_amount."),
           special_ad_categories: z
             .array(z.enum(["HOUSING", "EMPLOYMENT", "CREDIT", "ISSUES_ELECTIONS_POLITICS", "NONE"]))
             .default(["NONE"])
@@ -242,7 +247,7 @@ Returns the new campaign ID.`,
         openWorldHint: false,
       },
     },
-    async ({ ad_account_id, name, objective, status, daily_budget, lifetime_budget, stop_time, special_ad_categories, response_format }) => {
+    async ({ ad_account_id, name, objective, status, daily_budget, lifetime_budget, stop_time, bid_strategy, special_ad_categories, response_format }) => {
       try {
         const fields: Record<string, unknown> = {
           name,
@@ -251,6 +256,7 @@ Returns the new campaign ID.`,
           special_ad_categories,
         };
         if (daily_budget) fields.daily_budget = daily_budget;
+        if (bid_strategy) fields.bid_strategy = bid_strategy;
         if (lifetime_budget) fields.lifetime_budget = lifetime_budget;
         if (stop_time) fields.stop_time = stop_time;
 
@@ -292,6 +298,7 @@ Args:
   - status (string, optional): ACTIVE, PAUSED, or ARCHIVED
   - daily_budget (number, optional): New daily budget in cents
   - lifetime_budget (number, optional): New lifetime budget in cents
+  - bid_strategy (string, optional): New bid strategy
   - migrate_to_advantage_plus (boolean, optional): Migrate this campaign to Advantage+ Shopping (keeps original campaign ID)`,
       inputSchema: z
         .object({
@@ -300,6 +307,9 @@ Args:
           status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED"]).optional(),
           daily_budget: z.number().int().positive().optional(),
           lifetime_budget: z.number().int().positive().optional(),
+          bid_strategy: z
+            .enum(["LOWEST_COST_WITHOUT_CAP", "LOWEST_COST_WITH_BID_CAP", "COST_CAP", "LOWEST_COST_WITH_MIN_ROAS"])
+            .optional(),
           migrate_to_advantage_plus: z.boolean().optional().describe("Migrate this campaign to Advantage+ Shopping (keeps original campaign ID)"),
           response_format: ResponseFormatSchema,
         })
@@ -311,13 +321,14 @@ Args:
         openWorldHint: false,
       },
     },
-    async ({ campaign_id, name, status, daily_budget, lifetime_budget, migrate_to_advantage_plus, response_format }) => {
+    async ({ campaign_id, name, status, daily_budget, lifetime_budget, bid_strategy, migrate_to_advantage_plus, response_format }) => {
       try {
         const fields: Record<string, unknown> = {};
         if (name) fields.name = name;
         if (status) fields.status = status;
         if (daily_budget) fields.daily_budget = daily_budget;
         if (lifetime_budget) fields.lifetime_budget = lifetime_budget;
+        if (bid_strategy) fields.bid_strategy = bid_strategy;
         if (migrate_to_advantage_plus !== undefined) fields.migrate_to_advantage_plus = migrate_to_advantage_plus;
 
         const result = await client.post<{ success: boolean }>(`/${campaign_id}`, fields);
@@ -528,6 +539,11 @@ Args:
   - lifetime_budget (number, optional): Lifetime budget in cents (requires end_time)
   - billing_event (string): How you're charged: IMPRESSIONS, LINK_CLICKS, etc.
   - optimization_goal (string): What to optimize for: REACH, LINK_CLICKS, CONVERSIONS, etc.
+  - bid_strategy (string, optional): Bid strategy. Use LOWEST_COST_WITHOUT_CAP unless a cap is required.
+  - bid_amount (number, optional): Bid amount in cents (required for bid-cap strategies).
+  - promoted_object (object, optional): Promoted object, for example {"page_id": "123456789"}.
+  - dsa_beneficiary (string, optional): EU DSA beneficiary name (who is promoted).
+  - dsa_payor (string, optional): EU DSA payor name (who pays).
   - targeting (object): Targeting spec JSON. Example: {"geo_locations": {"countries": ["US"]}, "age_min": 18, "age_max": 65}
   - start_time (string, optional): ISO 8601 start time
   - end_time (string, optional): ISO 8601 end time (required with lifetime_budget)
@@ -558,6 +574,17 @@ Returns the new ad set ID.`,
               "PAGE_LIKES",
             ])
             .describe("Optimization goal"),
+          bid_strategy: z
+            .enum(["LOWEST_COST_WITHOUT_CAP", "LOWEST_COST_WITH_BID_CAP", "COST_CAP", "LOWEST_COST_WITH_MIN_ROAS"])
+            .optional()
+            .describe("Bid strategy. LOWEST_COST_WITHOUT_CAP does not require bid_amount."),
+          bid_amount: z.number().int().positive().optional().describe("Bid amount in cents for bid-cap strategies"),
+          promoted_object: z
+            .record(z.string(), z.unknown())
+            .optional()
+            .describe("Promoted object, for example {page_id: '123456789'}"),
+          dsa_beneficiary: z.string().optional(),
+          dsa_payor: z.string().optional(),
           targeting: z
             .record(z.string(), z.unknown())
             .describe("Targeting spec object (geo_locations, age, interests, etc.)"),
@@ -575,7 +602,7 @@ Returns the new ad set ID.`,
         openWorldHint: false,
       },
     },
-    async ({ ad_account_id, campaign_id, name, daily_budget, lifetime_budget, billing_event, optimization_goal, targeting, start_time, end_time, status, placement_soft_opt_out, response_format }) => {
+    async ({ ad_account_id, campaign_id, name, daily_budget, lifetime_budget, billing_event, optimization_goal, bid_strategy, bid_amount, promoted_object, dsa_beneficiary, dsa_payor, targeting, start_time, end_time, status, placement_soft_opt_out, response_format }) => {
       try {
         const fields: Record<string, unknown> = {
           campaign_id,
@@ -585,6 +612,11 @@ Returns the new ad set ID.`,
           targeting,
           status,
         };
+        if (bid_strategy) fields.bid_strategy = bid_strategy;
+        if (bid_amount) fields.bid_amount = bid_amount;
+        if (promoted_object) fields.promoted_object = promoted_object;
+        if (dsa_beneficiary) fields.dsa_beneficiary = dsa_beneficiary;
+        if (dsa_payor) fields.dsa_payor = dsa_payor;
         if (daily_budget) fields.daily_budget = daily_budget;
         if (lifetime_budget) fields.lifetime_budget = lifetime_budget;
         if (start_time) fields.start_time = start_time;
@@ -626,6 +658,10 @@ Args:
   - name (string, optional): New name
   - status (string, optional): ACTIVE, PAUSED, or ARCHIVED
   - daily_budget (number, optional): New daily budget in cents
+  - bid_strategy (string, optional): New bid strategy
+  - bid_amount (number, optional): New bid amount in cents (required for bid-cap strategies)
+  - dsa_beneficiary (string, optional): EU DSA beneficiary name (who is promoted)
+  - dsa_payor (string, optional): EU DSA payor name (who pays)
   - end_time (string, optional): New end time ISO 8601
   - placement_soft_opt_out (string[], optional): Placements to soft opt-out (up to 5% spend may still go to these). Only for Sales/Leads objectives.`,
       inputSchema: z
@@ -634,6 +670,12 @@ Args:
           name: z.string().optional(),
           status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED"]).optional(),
           daily_budget: z.number().int().positive().optional(),
+          bid_strategy: z
+            .enum(["LOWEST_COST_WITHOUT_CAP", "LOWEST_COST_WITH_BID_CAP", "COST_CAP", "LOWEST_COST_WITH_MIN_ROAS"])
+            .optional(),
+          bid_amount: z.number().int().positive().optional(),
+          dsa_beneficiary: z.string().optional(),
+          dsa_payor: z.string().optional(),
           end_time: z.string().optional(),
           placement_soft_opt_out: z.array(z.string()).optional().describe("Placements to soft opt-out (up to 5% spend may still go to these for better performance). Only for Sales/Leads objectives."),
           response_format: ResponseFormatSchema,
@@ -646,12 +688,16 @@ Args:
         openWorldHint: false,
       },
     },
-    async ({ adset_id, name, status, daily_budget, end_time, placement_soft_opt_out, response_format }) => {
+    async ({ adset_id, name, status, daily_budget, bid_strategy, bid_amount, dsa_beneficiary, dsa_payor, end_time, placement_soft_opt_out, response_format }) => {
       try {
         const fields: Record<string, unknown> = {};
         if (name) fields.name = name;
         if (status) fields.status = status;
         if (daily_budget) fields.daily_budget = daily_budget;
+        if (bid_strategy) fields.bid_strategy = bid_strategy;
+        if (bid_amount) fields.bid_amount = bid_amount;
+        if (dsa_beneficiary) fields.dsa_beneficiary = dsa_beneficiary;
+        if (dsa_payor) fields.dsa_payor = dsa_payor;
         if (end_time) fields.end_time = end_time;
         if (placement_soft_opt_out) fields.placement_soft_opt_out = placement_soft_opt_out;
 
