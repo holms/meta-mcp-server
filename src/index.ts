@@ -1,35 +1,20 @@
 #!/usr/bin/env node
 
-import { readFileSync } from "node:fs";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { MetaApiClient } from "./services/api.js";
-import { registerPageTools } from "./tools/pages.js";
-import { registerInstagramTools } from "./tools/instagram.js";
-import { registerAdsTools } from "./tools/ads.js";
-import { registerAudiencesTools } from "./tools/audiences.js";
-import { registerInsightsTools } from "./tools/insights.js";
-import { registerThreadsTools } from "./tools/threads.js";
-import { registerAdLibraryTools } from "./tools/ad_library.js";
-import { registerConversionTools } from "./tools/conversions.js";
-import { registerUtilityTools } from "./tools/utility.js";
-import { registerChartTools } from "./tools/charts.js";
-import { registerCommerceTools } from "./tools/commerce.js";
+import { createServer, SERVER_VERSION } from "./server.js";
 import { resolveApiKey } from "./op-fallback.js";
 import {
   captureFatalError,
-  captureToolError,
   errorReportingEnabled,
   flushErrorReporting,
   initErrorReporting,
 } from "./error-reporting.js";
-import { instrumentToolErrors } from "./services/tool-errors.js";
 import { sanitizeTransport } from "./services/redact.js";
-
-const { version: VERSION } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+import { startHttpServer } from "./http-server.js";
 
 // Optional Sentry reporting; a no-op unless SENTRY_DSN is set.
-await initErrorReporting({ release: `meta-mcp-server@${VERSION}` });
+await initErrorReporting({ release: `meta-mcp-server@${SERVER_VERSION}` });
 if (errorReportingEnabled()) {
   // Exit after a bounded Sentry flush. These handlers replace Node's
   // defaults, so they are installed only when reporting is on.
@@ -58,26 +43,34 @@ const threadsToken = process.env.THREADS_ACCESS_TOKEN;
 
 const client = new MetaApiClient(token, threadsToken);
 
-const server = new McpServer({
-  name: "meta-mcp-server",
-  version: VERSION,
-});
-if (errorReportingEnabled()) instrumentToolErrors(server, captureToolError);
+const transportMode = (process.env.MCP_TRANSPORT ?? "stdio").toLowerCase();
 
-registerPageTools(server, client);
-registerInstagramTools(server, client);
-registerAdsTools(server, client);
-registerAudiencesTools(server, client);
-registerInsightsTools(server, client);
-registerThreadsTools(server, client);
-registerAdLibraryTools(server, client);
-registerConversionTools(server, client);
-registerUtilityTools(server, client);
-registerChartTools(server);
-registerCommerceTools(server, client);
-
-const transport = new StdioServerTransport();
-// Defense-in-depth: redact secrets from every outbound message, including
-// tool results and error text that may embed API URLs carrying tokens.
-sanitizeTransport(transport, client);
-await server.connect(transport);
+if (transportMode === "stdio") {
+  const server = createServer(client);
+  const transport = new StdioServerTransport();
+  // Defense-in-depth: redact secrets from every outbound message, including
+  // tool results and error text that may embed API URLs carrying tokens.
+  sanitizeTransport(transport, client);
+  await server.connect(transport);
+} else if (transportMode === "http") {
+  const httpToken = process.env.MCP_HTTP_TOKEN ?? "";
+  if (httpToken.length < 32) {
+    console.error(
+      "MCP_TRANSPORT=http requires MCP_HTTP_TOKEN to be set (at least 32 characters)."
+    );
+    process.exit(1);
+  }
+  const host = process.env.MCP_HTTP_HOST ?? "127.0.0.1";
+  const port = Number.parseInt(process.env.MCP_HTTP_PORT ?? "3333", 10);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(`Invalid MCP_HTTP_PORT "${process.env.MCP_HTTP_PORT}" (expected 1-65535).`);
+    process.exit(1);
+  }
+  const server = await startHttpServer(client, httpToken, host, port);
+  const address = server.address();
+  const boundPort = typeof address === "object" && address ? address.port : port;
+  console.error(`meta-mcp-server listening on http://${host}:${boundPort}/mcp (POST only)`);
+} else {
+  console.error(`Unknown MCP_TRANSPORT "${process.env.MCP_TRANSPORT}" (expected "stdio" or "http").`);
+  process.exit(1);
+}
