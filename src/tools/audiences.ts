@@ -383,4 +383,116 @@ At least one field is required.`,
       }
     }
   );
+
+  // ─── Upload Audience Users ────────────────────────────────────────────────
+  server.registerTool(
+    "meta_upload_custom_audience_users",
+    {
+      title: "Upload Users to Custom Audience",
+      description: `Adds users to a custom audience by uploading hashed customer data (PII).
+
+Args:
+  - audience_id (string): Custom audience ID
+  - users (array): User records. Each object may contain: email, phone, first_name, last_name, gender ("m"/"f"), birthdate ("YYYY-MM-DD" or "YYYYMMDD"), city, state, zip, country (2-letter code), external_id. At least one identifier per user is required.
+
+Values are normalized and SHA-256 hashed locally before upload — raw PII never leaves this process. The ad account must have accepted the Custom Audience terms.
+
+Returns the number of received and invalid entries.`,
+      inputSchema: z
+        .object({
+          audience_id: z.string().describe("Custom audience ID"),
+          users: z
+            .array(
+              z
+                .object({
+                  email: z.string().optional(),
+                  phone: z.string().optional(),
+                  first_name: z.string().optional(),
+                  last_name: z.string().optional(),
+                  gender: z.string().optional(),
+                  birthdate: z.string().optional(),
+                  city: z.string().optional(),
+                  state: z.string().optional(),
+                  zip: z.string().optional(),
+                  country: z.string().optional(),
+                  external_id: z.string().optional(),
+                })
+                .strict()
+            )
+            .min(1)
+            .max(10000)
+            .describe("User records to add to the audience"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ audience_id, users, response_format }) => {
+      try {
+        const FIELD_MAP: Record<string, string> = {
+          email: "EMAIL",
+          phone: "PHONE",
+          first_name: "FN",
+          last_name: "LN",
+          gender: "GE",
+          birthdate: "DB",
+          city: "CT",
+          state: "ST",
+          zip: "ZIP",
+          country: "COUNTRY",
+          external_id: "EXTERN_ID",
+        };
+        const normalize = (field: string, value: string): string => {
+          const v = value.trim().toLowerCase();
+          if (field === "phone") return v.replace(/\D/g, "");
+          if (field === "birthdate") return v.replace(/\D/g, "");
+          if (field === "gender") return v.startsWith("f") ? "f" : "m";
+          return v.replace(/[^a-z0-9\s@._-]/g, "");
+        };
+
+        const usedKeys = Object.keys(FIELD_MAP).filter((k) =>
+          users.some((u) => (u as Record<string, unknown>)[k] !== undefined && (u as Record<string, unknown>)[k] !== "")
+        );
+        if (!usedKeys.length) {
+          return { content: [{ type: "text", text: "Error: every user record is empty — provide at least one identifier field." }], isError: true };
+        }
+        const schema = usedKeys.map((k) => FIELD_MAP[k]);
+
+        const { createHash } = await import("node:crypto");
+        const data = users.map((u) => {
+          const rec = u as Record<string, string | undefined>;
+          return usedKeys.map((k) => {
+            const raw = rec[k];
+            if (!raw) return "";
+            return createHash("sha256").update(normalize(k, raw)).digest("hex");
+          });
+        });
+
+        const result = await client.post<Record<string, unknown>>(`/${audience_id}/users`, {
+          payload: JSON.stringify({ schema, data }),
+        });
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        const numReceived = (result.num_received as number) ?? users.length;
+        const numInvalid = (result.num_invalid_entries as number) ?? 0;
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Uploaded ${numReceived} user${numReceived === 1 ? "" : "s"} to audience \`${audience_id}\`${numInvalid ? ` — ${numInvalid} invalid entries` : ""}. Schema: ${schema.join(", ")}.`,
+            },
+          ],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }
