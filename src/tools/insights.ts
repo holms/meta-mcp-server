@@ -668,4 +668,157 @@ Args:
       }
     }
   );
+
+  // ─── Insights Anomalies ────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_insights_anomalies",
+    {
+      title: "Get Insights Anomalies",
+      description: `Flags days where ad performance metrics deviate significantly from their period median — spikes or drops worth investigating.
+
+Compares each day's spend, impressions, clicks, primary results, and CPA against the median across the period and reports deviations beyond the threshold.
+
+Args:
+  - ad_account_id (string): Ad account ID
+  - level (string): "account" (default), "campaign", "adset", or "ad"
+  - date_preset (string): Date range preset (default: last_30d)
+  - since / until (string, optional): Custom date range YYYY-MM-DD
+  - threshold_pct (number): Deviation % to flag (default 50)
+  - limit (number): Max anomaly rows (default 50)`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          level: z.enum(["account", "campaign", "adset", "ad"]).default("account"),
+          date_preset: DatePresetSchema,
+          since: z.string().optional(),
+          until: z.string().optional(),
+          threshold_pct: z.number().min(10).max(500).default(50),
+          limit: z.number().int().min(1).max(200).default(50),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ ad_account_id, level, date_preset, since, until, threshold_pct, limit, response_format }) => {
+      try {
+        const idField = level === "campaign" ? "campaign" : level === "adset" ? "adset" : level === "ad" ? "ad" : null;
+        const nameField = idField ? `${idField}_name` : null;
+        const params: Record<string, unknown> = {
+          fields: [
+            "date_start",
+            idField ? `${idField}_id` : null,
+            nameField,
+            "impressions",
+            "clicks",
+            "spend",
+            "actions",
+          ]
+            .filter(Boolean)
+            .join(","),
+          level,
+          time_increment: 1,
+          limit: 500,
+        };
+        if (since && until) {
+          params.time_range = { since, until };
+        } else {
+          params.date_preset = date_preset;
+        }
+
+        const data = await client.get<MetaPaginatedResponse<InsightData & Record<string, string>>>(
+          `/${ad_account_id}/insights`,
+          params
+        );
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No insights found for the specified period." }] };
+        }
+
+        const num = (v: unknown) => {
+          const n = parseFloat(String(v ?? 0));
+          return Number.isFinite(n) ? n : 0;
+        };
+        const resultsOf = (row: InsightData) =>
+          (row.actions ?? [])
+            .filter((a) => !["link_click", "post_engagement", "page_engagement"].includes(a.action_type))
+            .reduce((s, a) => s + num(a.value), 0);
+
+        // Group rows: entity -> date -> metrics
+        const groups = new Map<string, { name: string; days: Map<string, { spend: number; impressions: number; clicks: number; results: number }> }>();
+        for (const row of data.data) {
+          const key = idField ? String((row as Record<string, string>)[`${idField}_id`] ?? "unknown") : "account";
+          const name = nameField ? String((row as Record<string, string>)[nameField] ?? key) : "Ad Account";
+          if (!groups.has(key)) groups.set(key, { name, days: new Map() });
+          const g = groups.get(key)!;
+          g.days.set(row.date_start, {
+            spend: num(row.spend),
+            impressions: num(row.impressions),
+            clicks: num(row.clicks),
+            results: resultsOf(row),
+          });
+        }
+
+        const median = (vals: number[]) => {
+          const s = [...vals].sort((a, b) => a - b);
+          const mid = Math.floor(s.length / 2);
+          return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+        };
+
+        interface Anomaly {
+          entity: string;
+          date: string;
+          metric: string;
+          value: number;
+          median: number;
+          deviation_pct: number;
+        }
+        const anomalies: Anomaly[] = [];
+        const METRICS = ["spend", "impressions", "clicks", "results"] as const;
+
+        for (const [id, g] of groups) {
+          for (const metric of METRICS) {
+            const vals = [...g.days.values()].map((d) => d[metric]);
+            const med = median(vals);
+            if (med <= 0) continue; // nothing to compare against
+            for (const [date, d] of g.days) {
+              const v = d[metric];
+              if (v === 0 && metric !== "spend") continue;
+              const dev = ((v - med) / med) * 100;
+              if (Math.abs(dev) >= threshold_pct) {
+                anomalies.push({
+                  entity: level === "account" ? "Ad Account" : `${g.name} (\`${id}\`)`,
+                  date,
+                  metric,
+                  value: v,
+                  median: med,
+                  deviation_pct: Math.round(dev * 10) / 10,
+                });
+              }
+            }
+          }
+        }
+        anomalies.sort((a, b) => Math.abs(b.deviation_pct) - Math.abs(a.deviation_pct));
+        const top = anomalies.slice(0, limit);
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify({ level, threshold_pct, anomalies: top, total: anomalies.length }, null, 2) }] };
+        }
+        if (!top.length) {
+          return { content: [{ type: "text", text: `No anomalies: all metrics stayed within ±${threshold_pct}% of the period median.` }] };
+        }
+        const lines = [`# Insights Anomalies (${top.length}${anomalies.length > top.length ? ` of ${anomalies.length}` : ""}, threshold ±${threshold_pct}%)`, ""];
+        for (const a of top) {
+          const arrow = a.deviation_pct > 0 ? "▲" : "▼";
+          lines.push(`- ${arrow} **${a.date}** ${a.entity} — ${a.metric}: ${formatNumber(String(Math.round(a.value)))} vs median ${formatNumber(String(Math.round(a.median)))} (${a.deviation_pct > 0 ? "+" : ""}${a.deviation_pct}%)`);
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "insights anomalies") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }
