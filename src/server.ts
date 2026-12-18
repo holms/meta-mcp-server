@@ -12,6 +12,7 @@ import { registerConversionTools } from "./tools/conversions.js";
 import { registerUtilityTools } from "./tools/utility.js";
 import { registerChartTools } from "./tools/charts.js";
 import { registerCommerceTools } from "./tools/commerce.js";
+import { registerSchedulingTools } from "./tools/scheduling.js";
 import {
   captureToolError,
   errorReportingEnabled,
@@ -45,6 +46,7 @@ export function createServer(client: MetaApiClient): McpServer {
   registerUtilityTools(server, client);
   registerChartTools(server);
   registerCommerceTools(server, client);
+  registerSchedulingTools(server, client);
 
   return server;
 }
