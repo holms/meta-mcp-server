@@ -10,6 +10,153 @@ function withoutPageToken({ access_token: _token, ...page }: MetaPage): Omit<Met
   return page;
 }
 
+const MESSENGER_PROFILE_FIELDS = [
+  "greeting",
+  "ice_breakers",
+  "get_started",
+  "persistent_menu",
+  "whitelisted_domains",
+  "account_linking_url",
+  "commands",
+].join(",");
+
+type MessengerProfileGreeting = {
+  locale?: string;
+  text?: string;
+};
+
+type MessengerProfileIceBreakerAction = {
+  question?: string;
+  payload?: string;
+};
+
+type MessengerProfileIceBreaker = MessengerProfileIceBreakerAction & {
+  locale?: string;
+  call_to_actions?: MessengerProfileIceBreakerAction[];
+};
+
+type MessengerProfileMenuItem = {
+  type?: string;
+  title?: string;
+  payload?: string;
+  url?: string;
+};
+
+type MessengerProfilePersistentMenu = {
+  locale?: string;
+  composer_input_disabled?: boolean;
+  call_to_actions?: MessengerProfileMenuItem[];
+};
+
+type MessengerProfileCommand = {
+  name?: string;
+  description?: string;
+};
+
+type MessengerProfileCommandSet = {
+  locale?: string;
+  commands?: MessengerProfileCommand[];
+};
+
+type MessengerProfileSettings = {
+  greeting?: MessengerProfileGreeting[];
+  ice_breakers?: MessengerProfileIceBreaker[];
+  get_started?: { payload?: string };
+  persistent_menu?: MessengerProfilePersistentMenu[];
+  whitelisted_domains?: string[];
+  account_linking_url?: string;
+  commands?: MessengerProfileCommandSet[];
+};
+
+type MessengerProfileResponse = MessengerProfileSettings & {
+  data?: MessengerProfileSettings[];
+};
+
+function describeMessengerMenuItem(item: MessengerProfileMenuItem): string {
+  const title = item.title ?? item.type ?? "Untitled item";
+  if (item.payload) return `${title} (payload: ${truncateField(item.payload, 120)})`;
+  if (item.url) return `${title} (${truncateField(item.url, 160)})`;
+  return title;
+}
+
+function formatMessengerProfileSummary(pageId: string, response: MessengerProfileResponse): string {
+  const settings: MessengerProfileSettings = response.data?.[0] ?? response;
+  const lines = [`# Automated Messaging Settings for Page \`${pageId}\``, ""];
+  let hasSettings = false;
+
+  const addSection = (title: string, sectionLines: string[]): void => {
+    if (!sectionLines.length) return;
+    hasSettings = true;
+    lines.push(`## ${title}:`);
+    lines.push(...sectionLines);
+    lines.push("");
+  };
+
+  if (settings.get_started?.payload) {
+    addSection("Get Started", [`- **Payload**: \`${truncateField(settings.get_started.payload, 200)}\``]);
+  }
+
+  addSection(
+    "Greeting",
+    (settings.greeting ?? [])
+      .filter((greeting) => greeting.text)
+      .map((greeting) => `- **${greeting.locale ?? "default"}**: ${truncateField(greeting.text ?? "", 240)}`)
+  );
+
+  const iceBreakerLines = (settings.ice_breakers ?? []).flatMap((iceBreaker) => {
+    const locale = iceBreaker.locale ? ` (${iceBreaker.locale})` : "";
+    const actions = iceBreaker.call_to_actions?.length
+      ? iceBreaker.call_to_actions
+      : iceBreaker.question
+        ? [iceBreaker]
+        : [];
+
+    return actions
+      .filter((action) => action.question)
+      .map((action) => {
+        const payload = action.payload ? ` (payload: ${truncateField(action.payload, 120)})` : "";
+        return `- ${truncateField(action.question ?? "", 180)}${locale}${payload}`;
+      });
+  });
+  addSection("Ice Breakers", iceBreakerLines);
+
+  addSection(
+    "Persistent Menu",
+    (settings.persistent_menu ?? []).map((menu) => {
+      const locale = menu.locale ?? "default";
+      const menuItems = menu.call_to_actions?.map(describeMessengerMenuItem).join("; ") || "No menu items";
+      const composerState = menu.composer_input_disabled ? "composer input disabled" : "composer input enabled";
+      return `- **${locale}**: ${composerState}; ${menuItems}`;
+    })
+  );
+
+  const commandLines = (settings.commands ?? []).flatMap((commandSet) => {
+    const locale = commandSet.locale ?? "default";
+    return (commandSet.commands ?? [])
+      .filter((command) => command.name)
+      .map((command) => {
+        const description = command.description ? ` - ${truncateField(command.description, 140)}` : "";
+        return `- **${locale}**: ${command.name}${description}`;
+      });
+  });
+  addSection("Commands", commandLines);
+
+  addSection(
+    "Whitelisted Domains",
+    (settings.whitelisted_domains ?? []).map((domain) => `- ${truncateField(domain, 180)}`)
+  );
+
+  if (settings.account_linking_url) {
+    addSection("Account Linking", [`- ${truncateField(settings.account_linking_url, 180)}`]);
+  }
+
+  if (!hasSettings) {
+    lines.push("_No Messenger Profile automated response settings are configured for the requested fields._");
+  }
+
+  return lines.join("\n");
+}
+
 export function registerPageTools(server: McpServer, client: MetaApiClient): void {
   // ─── List Pages ───────────────────────────────────────────────────────────
   server.registerTool(
@@ -857,7 +1004,25 @@ Returns: Time-series data for each metric.`,
         }
         return { content: [{ type: "text", text: truncate(lines.join("\n"), "metrics") }] };
       } catch (error) {
-        return errorResult(error);
+        const result = errorResult(error);
+        const message = result.content[0]?.text ?? "";
+        if (message.includes("valid insights metric")) {
+          return {
+            ...result,
+            content: [
+              {
+                type: "text",
+                text:
+                  `${message}\n\n` +
+                  "Hint: Check the `metrics` parameter. Legacy Page Insights metrics such as " +
+                  "`page_impressions`, `page_engaged_users`, and `page_consumptions` are deprecated. " +
+                  "Omit `metrics` to use the current defaults, or pass current names from " +
+                  "https://developers.facebook.com/docs/graph-api/reference/insights/.",
+              },
+            ],
+          };
+        }
+        return result;
       }
     }
   );
@@ -1567,6 +1732,8 @@ Args:
       title: "Get Post Reactions",
       description: `Gets reaction counts (like, love, haha, wow, sad, angry) on a post.
 
+Page-owned post IDs (\`{page_id}_{post_id}\`) use the cached Page token when available, which Page Public Content Access restrictions require for many apps.
+
 Args:
   - post_id (string): Post ID`,
       inputSchema: z
@@ -1585,13 +1752,15 @@ Args:
     async ({ post_id, response_format }) => {
       try {
         const reactionTypes = ["LIKE", "LOVE", "HAHA", "WOW", "SAD", "ANGRY"];
+        const pageId = post_id.match(/^(\d+)_\d+$/)?.[1];
+        const pageToken = pageId ? client.getPageToken(pageId) : undefined;
         const results = await Promise.all(
-          reactionTypes.map((type) =>
-            client.get<{ summary: { total_count: number } }>(
-              `/${post_id}/reactions`,
-              { type, summary: "total_count", limit: 0 }
-            )
-          )
+          reactionTypes.map((type) => {
+            const requestParams = { type, summary: "total_count", limit: 0 };
+            return pageToken
+              ? client.getWithToken<{ summary: { total_count: number } }>(`/${post_id}/reactions`, pageToken, requestParams)
+              : client.get<{ summary: { total_count: number } }>(`/${post_id}/reactions`, requestParams);
+          })
         );
         const counts: Record<string, number> = {};
         reactionTypes.forEach((type, i) => {
@@ -1689,12 +1858,18 @@ Args:
 
 Args:
   - page_id (string): Facebook Page ID
-  - limit (number): Max results (1–100, default 20)`,
+  - limit (number): Max results (1–100, default 20)
+  - include_thumbnails (boolean): Add thumbnails back only when needed; Meta caps page-video edge requests at 600`,
       inputSchema: z
         .object({
           page_id: z.string(),
           limit: z.number().int().min(1).max(100).default(20),
           after: z.string().optional(),
+          include_thumbnails: z
+            .boolean()
+            .optional()
+            .default(false)
+            .describe("Add thumbnails back only when needed; Meta caps page-video edge requests at 600"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -1705,11 +1880,15 @@ Args:
         openWorldHint: false,
       },
     },
-    async ({ page_id, limit, after, response_format }) => {
+    async ({ page_id, limit, after, include_thumbnails, response_format }) => {
       try {
         const pageToken = client.requirePageToken(page_id);
+        const fields = ["id", "title", "description", "length", "views", "created_time", "permalink_url", "source"];
+        if (include_thumbnails) {
+          fields.push("thumbnails");
+        }
         const params: Record<string, unknown> = {
-          fields: "id,title,description,length,views,created_time,permalink_url,source",
+          fields: fields.join(","),
           limit,
         };
         if (after) params.after = after;
@@ -2924,14 +3103,14 @@ Ends the broadcast immediately.`,
     "meta_get_page_automated_responses",
     {
       title: "Get Page Automated Messaging Settings",
-      description: `Gets the Facebook Page Messenger profile greeting and ice breakers.
+      description: `Gets the current Messenger Profile automated messaging settings for a Facebook Page.
 
 Requires: meta_list_pages called first to load page tokens.
 
 Args:
   - page_id (string): Facebook Page ID
 
-Returns: Messenger profile greeting and ice breakers. Instant and away replies are not exposed by this endpoint.`,
+Returns: Greeting text, ice breakers, get-started payload, persistent menu, commands, allowed domains, and account-linking URL when configured.`,
       inputSchema: z
         .object({
           page_id: z.string().describe("Facebook Page ID"),
@@ -2948,38 +3127,15 @@ Returns: Messenger profile greeting and ice breakers. Instant and away replies a
     async ({ page_id, response_format }) => {
       try {
         const pageToken = client.requirePageToken(page_id);
-        const data = await client.getWithToken<{ data: Array<Record<string, unknown>> }>(`/${page_id}/messenger_profile`, pageToken, {
-          fields: "greeting,ice_breakers",
+        const data = await client.getWithToken<MessengerProfileResponse>("/me/messenger_profile", pageToken, {
+          fields: MESSENGER_PROFILE_FIELDS,
         });
 
         if (response_format === "json") {
           return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
         }
 
-        const lines = [
-          `# Automated Messaging Settings for Page \`${page_id}\``,
-          "",
-        ];
-
-        for (const profile of data.data ?? []) {
-          if (Array.isArray(profile.greeting)) {
-            lines.push("## Greeting");
-            for (const greeting of profile.greeting as Array<{ locale: string; text: string }>) {
-              lines.push(`- **${greeting.locale}**: ${greeting.text}`);
-            }
-            lines.push("");
-          }
-          if (Array.isArray(profile.ice_breakers)) {
-            // Preserve locale/call_to_actions structure rather than assuming flat questions.
-            lines.push("## Ice Breakers", "```json", JSON.stringify(profile.ice_breakers, null, 2), "```", "");
-          }
-        }
-
-        if (lines.length === 2) {
-          lines.push("_No automated messaging settings configured._");
-        }
-
-        return { content: [{ type: "text", text: truncate(lines.join("\n"), "automated responses") }] };
+        return { content: [{ type: "text", text: truncate(formatMessengerProfileSummary(page_id, data), "automated responses") }] };
       } catch (error) {
         return errorResult(error);
       }

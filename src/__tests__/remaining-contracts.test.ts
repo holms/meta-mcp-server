@@ -118,7 +118,7 @@ describe("remaining documented contracts", () => {
   it("reads Messenger profile envelope and renders greeting and nested ice breakers", async () => {
     getWithToken.mockResolvedValue({ data: [{ greeting: [{ locale: "default", text: "Hello" }], ice_breakers: [{ locale: "default", call_to_actions: [{ question: "Hours?", payload: "HOURS" }] }] }] });
     const result = await call("meta_get_page_automated_responses", { page_id: "p" });
-    expect(getWithToken).toHaveBeenCalledWith("/p/messenger_profile", "page-token", { fields: "greeting,ice_breakers" });
+    expect(getWithToken).toHaveBeenCalledWith("/me/messenger_profile", "page-token", { fields: "greeting,ice_breakers,get_started,persistent_menu,whitelisted_domains,account_linking_url,commands" });
     expect(result.content[0].text).toContain("Hello");
     expect(result.content[0].text).toContain("Hours?");
     expect(result.content[0].text).not.toContain("undefined");
