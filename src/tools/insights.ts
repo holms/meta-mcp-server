@@ -461,4 +461,211 @@ Provide one of: ad_id, adset_id, campaign_id, or ad_account_id.`,
       }
     }
   );
+
+  // ─── Performance Trend ─────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_performance_trend",
+    {
+      title: "Get Performance Trend",
+      description: `Analyzes how ad performance metrics change over time — a time-series view per campaign, ad set, or ad.
+
+Fetches daily insights and compares the first vs second half of the period for spend, the primary result action, CPA, and CTR, producing an improving / stable / declining verdict per entity.
+
+Args:
+  - ad_account_id (string): Ad account ID (e.g., act_123456789)
+  - level (string): "campaign" (default), "adset", "ad", or "account"
+  - date_preset (string): Date range preset (default: last_30d)
+  - since / until (string, optional): Custom date range YYYY-MM-DD
+  - limit (number): Max entities to report, ranked by spend (default 10, max 50)`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          level: z.enum(["account", "campaign", "adset", "ad"]).default("campaign"),
+          date_preset: DatePresetSchema,
+          since: z.string().optional(),
+          until: z.string().optional(),
+          limit: z.number().int().min(1).max(50).default(10),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ ad_account_id, level, date_preset, since, until, limit, response_format }) => {
+      try {
+        const idField = level === "campaign" ? "campaign" : level === "adset" ? "adset" : level === "ad" ? "ad" : null;
+        const nameField = idField ? `${idField}_name` : null;
+        const params: Record<string, unknown> = {
+          fields: [
+            "date_start",
+            idField ? `${idField}_id` : null,
+            nameField,
+            "impressions",
+            "clicks",
+            "spend",
+            "ctr",
+            "cpc",
+            "cpm",
+            "reach",
+            "actions",
+            "cost_per_action_type",
+          ]
+            .filter(Boolean)
+            .join(","),
+          level,
+          time_increment: 1,
+          limit: 500,
+        };
+        if (since && until) {
+          params.time_range = { since, until };
+        } else {
+          params.date_preset = date_preset;
+        }
+
+        const data = await client.get<MetaPaginatedResponse<InsightData & Record<string, string>>>(
+          `/${ad_account_id}/insights`,
+          params
+        );
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No insights found for the specified period." }] };
+        }
+
+        // Group daily rows by entity
+        const groups = new Map<string, { name: string; rows: InsightData[] }>();
+        for (const row of data.data) {
+          const key = idField ? String((row as Record<string, string>)[`${idField}_id`] ?? "unknown") : "account";
+          const name = nameField ? String((row as Record<string, string>)[nameField] ?? key) : "Ad Account";
+          if (!groups.has(key)) groups.set(key, { name, rows: [] });
+          groups.get(key)!.rows.push(row);
+        }
+        for (const g of groups.values()) g.rows.sort((a, b) => a.date_start.localeCompare(b.date_start));
+
+        const num = (v: unknown) => {
+          const n = parseFloat(String(v ?? 0));
+          return Number.isFinite(n) ? n : 0;
+        };
+        const actionValue = (row: InsightData, types: string[]) =>
+          (row.actions ?? [])
+            .filter((a) => types.includes(a.action_type))
+            .reduce((s, a) => s + num(a.value), 0);
+        const sumField = (rows: InsightData[], f: keyof InsightData) =>
+          rows.reduce((s, r) => s + num(r[f]), 0);
+
+        // Pick the dominant result action type across the whole account
+        const actionTotals = new Map<string, number>();
+        for (const row of data.data) {
+          for (const a of row.actions ?? []) {
+            if (["link_click", "post_engagement"].includes(a.action_type)) continue;
+            actionTotals.set(a.action_type, (actionTotals.get(a.action_type) ?? 0) + num(a.value));
+          }
+        }
+        const resultTypes = [...actionTotals.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([t]) => t);
+
+        interface EntityTrend {
+          id: string;
+          name: string;
+          spend: number;
+          results: number;
+          cpa: number | null;
+          verdict: "improving" | "stable" | "declining";
+          detail: string;
+          daily: Array<{ date: string; spend: number; results: number }>;
+        }
+
+        const trends: EntityTrend[] = [...groups.entries()]
+          .map(([id, g]) => {
+            const half = Math.ceil(g.rows.length / 2);
+            const first = g.rows.slice(0, half);
+            const second = g.rows.slice(half);
+            const spend1 = sumField(first, "spend");
+            const spend2 = sumField(second, "spend");
+            const res1 = first.reduce((s, r) => s + actionValue(r, resultTypes), 0);
+            const res2 = second.reduce((s, r) => s + actionValue(r, resultTypes), 0);
+            const cpa1 = res1 > 0 ? spend1 / res1 : null;
+            const cpa2 = res2 > 0 ? spend2 / res2 : null;
+            const ctr1 = spend1 > 0 ? (sumField(first, "clicks") / (sumField(first, "impressions") || 1)) * 100 : 0;
+            const ctr2 = spend2 > 0 ? (sumField(second, "clicks") / (sumField(second, "impressions") || 1)) * 100 : 0;
+
+            const pct = (a: number, b: number) => (b !== 0 ? ((a - b) / Math.abs(b)) * 100 : a !== 0 ? 100 : 0);
+            const spendDelta = pct(spend2, spend1);
+            const resDelta = pct(res2, res1);
+            const cpaDelta = cpa1 != null && cpa2 != null ? pct(cpa2, cpa1) : 0;
+            const ctrDelta = pct(ctr2, ctr1);
+
+            // Score: lower CPA & higher results & higher CTR & stable/up spend = improving
+            let score = 0;
+            if (cpaDelta < -10) score += 2;
+            else if (cpaDelta > 10) score -= 2;
+            if (resDelta > 10) score += 1;
+            else if (resDelta < -10) score -= 1;
+            if (ctrDelta > 10) score += 1;
+            else if (ctrDelta < -10) score -= 1;
+            if (Math.abs(spendDelta) <= 20) score += 0.5; // stable spend is neutral-positive
+            const verdict: EntityTrend["verdict"] = score >= 1.5 ? "improving" : score <= -1.5 ? "declining" : "stable";
+
+            const fmtPct = (d: number) => `${d > 0 ? "+" : ""}${d.toFixed(0)}%`;
+            const detail =
+              `2nd half vs 1st: spend ${fmtPct(spendDelta)}, results ${fmtPct(resDelta)}` +
+              (cpa1 != null && cpa2 != null ? `, CPA ${fmtPct(cpaDelta)}` : "") +
+              `, CTR ${fmtPct(ctrDelta)}`;
+
+            return {
+              id,
+              name: g.name,
+              spend: spend1 + spend2,
+              results: res1 + res2,
+              cpa: res1 + res2 > 0 ? (spend1 + spend2) / (res1 + res2) : null,
+              verdict,
+              detail,
+              daily: g.rows.map((r) => ({
+                date: r.date_start,
+                spend: num(r.spend),
+                results: actionValue(r, resultTypes),
+              })),
+            };
+          })
+          .sort((a, b) => b.spend - a.spend)
+          .slice(0, limit);
+
+        if (response_format === "json") {
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  { level, period: { preset: since && until ? undefined : date_preset, since, until }, result_action_types: resultTypes, entities: trends },
+                  null,
+                  2
+                ),
+              },
+            ],
+          };
+        }
+
+        const verdictIcon = { improving: "▲", stable: "■", declining: "▼" } as const;
+        const lines = [
+          `# Performance Trend (${level}, ${since && until ? `${since} → ${until}` : date_preset})`,
+          "",
+          `Primary result actions: ${resultTypes.join(", ") || "none"}`,
+          "",
+        ];
+        for (const t of trends) {
+          lines.push(`## ${verdictIcon[t.verdict]} ${t.name} (\`${t.id}\`) — ${t.verdict}`);
+          lines.push(`- Spend: ${formatNumber(String(Math.round(t.spend * 100)))} cents | Results: ${formatNumber(String(Math.round(t.results)))}${t.cpa != null ? ` | CPA: ${formatNumber(String(Math.round(t.cpa * 100)))} cents` : ""}`);
+          lines.push(`- ${t.detail}`);
+          lines.push("");
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "performance trend") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }
