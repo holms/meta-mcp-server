@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [3.1.0] - Unreleased
+
+First release of the maintained continuation (`@holms/meta-mcp-server`), picking up where the archived `oliverames/meta-mcp-server` left off. 209 tools, Graph API v26.0.
+
+### Added
+
+- **CI**: GitHub Actions workflow running build + tests on Node 20/22 for PRs and main pushes (#1).
+- **Instagram insights**: `media_product_type` breakdown support on account insights (#3).
+- **Page content**: `meta_publish_page_carousel` for multi-photo Facebook Page posts and `meta_get_page_stories` for reading Page stories (#9).
+- **Ad copy & validation**: `meta_copy_campaign`, `meta_copy_adset`, `meta_copy_ad` (`POST /{id}/copies` with deep-copy, status, rename, and scheduling options) and `validate_only` support on the three ad-creation tools (#15).
+- **HTTP transport**: opt-in Streamable HTTP mode (`MCP_TRANSPORT=http`) with bearer-token auth, `/healthz`, and DNS-rebinding protection — no new dependencies (#16).
+- **Content scheduler**: persistent scheduler (`META_SCHEDULER=1`) for content Meta cannot schedule natively — `meta_schedule_instagram_content`, `meta_schedule_facebook_story`, `meta_list_scheduled_content`, `meta_cancel_scheduled_content`. JSON job store with atomic writes, single-worker lock, at-most-once publishing semantics, and missed/uncertain job states. Publishing reuses the same Graph API flows as the interactive tools via the new shared `src/publish.ts` (#17).
+
+### Fixed
+
+- **Ad creation**: support current Marketing API requirements for campaign/ad set/ad creation (#2).
+- **Security**: recursively strip `access_token` from `paging.next`/`previous` URLs at any depth on every API response path, and redact secrets (tokens, page tokens, sensitive keys) at the MCP output boundary — including inside error messages (#4, with credit to @Nergis101 for the original paging scrub and @adriabuenos for the redaction design; pagination-URL scrubbing approach courtesy of @bryanwhiting).
+- **Auth**: skip the `op read` 1Password fallback when no `op` account or service-account token is configured (#5, ported from @bryanwhiting).
+- **Commerce**: skip the `/products` edge for empty catalogs instead of failing (#6, ported from @bryanwhiting).
+- **Errors**: surface Meta's `error_user_title` alongside `error_user_msg`/`blame_field_specs` in tool errors (#7, ported from @bryanwhiting).
+- **Instagram stories**: poll image and video story containers until `FINISHED` before `media_publish`, and include the container ID in errors so publication can be reconciled/resumed (#10, ported from @adriabuenos).
+- **Page reads**: post reactions via cached page tokens, opt-in `include_thumbnails` on page videos, and `meta_get_page_automated_responses` rewritten to `/me/messenger_profile` (#11, from @sigvardt's read audit).
+- **Instagram reads**: request only supported fields for carousel children and hashtag search results (#12, from @sigvardt's read audit).
+- **Ads reads**: modernized delivery-estimate fields, ad video thumbnails, local pagination for targeting categories, business-assets fields, leads/IG-account JSON envelopes, pixel stats `aggregation_window`/`top_n`, and `{data:[]}` envelopes (#13, from @sigvardt's read audit).
+- **Rate limits**: bounded retries (2s/5s/10s backoff, up to 3 retries) on Meta's documented rate-limit codes, plus a clear "retry later" message once retries are exhausted (#14, from @sigvardt's read audit).
+- **Graph API v26**: corrected IG insights default metrics (`reposts`), delivery-estimate field names, offline event-set edge (`customconversions`), and campaign budget-sharing/`special_ad_categories` params (#8; campaign changes courtesy of @bryanwhiting, endpoint removals confirmed via @sigvardt's findings).
+
+### Changed
+
+- **Graph API**: default version moved from v21.0 to **v26.0**, overridable via `META_GRAPH_API_VERSION` (`v<major>.<minor>` validated) (#8).
+- **Offline conversions**: `meta_send_offline_event` now uses the Conversions API (`POST /{dataset_id}/events`) instead of the discontinued Offline Conversions API — **breaking**: `event_set_id` renamed to `dataset_id`, `upload_tag` removed, `action_source` added (default `physical_store`) (#8).
+- **Broadcast channels**: `meta_get_broadcast_channel_messages` and `meta_send_broadcast_channel_message` now return a structured `IG_BROADCAST_CHANNELS_DEPRECATED` error without calling the API, matching `meta_get_instagram_broadcast_channels` (#10).
+
+### Removed
+
+- **`meta_get_pixel_events`**: `GET /{pixel_id}/test_events` does not exist in the Graph API (#8).
+- **MCPB bundle**: the v2.0.2 desktop bundle download is discontinued; install via npm/source instead.
+- **Buy Me a Coffee links**: removed from README (they pointed at the archived project).
+
+### Credits
+
+This continuation stands on work by the community: @Nergis101 (pagination token scrubbing), @bryanwhiting (1Password guard, empty-catalog fix, error titles, Graph API v26 campaign changes), @adriabuenos (output redaction, Page carousel/stories, story container polling, scheduler design reference), and @sigvardt (the read-tool audit behind the page/Instagram/ads read fixes and API removals). Scheduled-content persistence was designed with reference to @adriabuenos's scheduler.
+
+[3.1.0]: https://github.com/holms/meta-mcp-server/releases/tag/v3.1.0

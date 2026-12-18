@@ -10,23 +10,24 @@
 </p>
 
 <p align="center">
-  <code>199 tools</code> &bull;
+  <sub>Maintained continuation of <a href="https://github.com/oliverames/meta-mcp-server">oliverames/meta-mcp-server</a>, archived October 2026</sub>
+</p>
+
+<p align="center">
+  <code>209 tools</code> &bull;
   <code>7 platforms</code> &bull;
   <code>Graph API v26.0</code>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@oliverames/meta-mcp-server"><img src="https://img.shields.io/npm/v/@oliverames/meta-mcp-server?style=flat-square&color=f5a542" alt="npm"></a>
-  <a href="https://github.com/oliverames/meta-mcp-server/releases/tag/v2.0.2"><img src="https://img.shields.io/github/v/release/oliverames/meta-mcp-server?style=flat-square&color=f5a542&label=MCPB" alt="MCPB release"></a>
+  <a href="https://www.npmjs.com/package/@holms/meta-mcp-server"><img src="https://img.shields.io/npm/v/@holms/meta-mcp-server?style=flat-square&color=f5a542" alt="npm"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f5a542?style=flat-square" alt="License"></a>
-  <a href="https://www.buymeacoffee.com/oliverames"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-support-f5a542?style=flat-square&logo=buy-me-a-coffee&logoColor=white" alt="Buy Me a Coffee"></a>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
-  <a href="#install-with-mcpb">MCPB Download</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
-  <a href="#complete-tool-reference">All 200 Tools</a> &bull;
+  <a href="#complete-tool-reference">All 209 Tools</a> &bull;
   <a href="#configuration">Configuration</a> &bull;
   <a href="#architecture">Architecture</a>
 </p>
@@ -43,16 +44,6 @@ Every tool returns actionable error messages — not cryptic API codes. Token ex
 
 Requires Node.js 20 or newer.
 
-### Install with MCPB
-
-For Claude Desktop and other MCPB-compatible clients, download the local bundle from the [v2.0.2 release](https://github.com/oliverames/meta-mcp-server/releases/tag/v2.0.2):
-
-That desktop bundle remains on 2.0.2. The npm/source version targets 3.0.0 with the security updates and Node 20 minimum.
-
-[Download `meta-mcp-server-2.0.2.mcpb`](https://github.com/oliverames/meta-mcp-server/releases/download/v2.0.2/meta-mcp-server-2.0.2.mcpb)
-
-The bundle includes the Meta favicon, production runtime dependencies, and setup prompts for Meta and optional Threads access tokens.
-
 Add to your MCP client config:
 
 ```json
@@ -60,7 +51,7 @@ Add to your MCP client config:
   "mcpServers": {
     "meta": {
       "command": "npx",
-      "args": ["-y", "@oliverames/meta-mcp-server"],
+      "args": ["-y", "@holms/meta-mcp-server"],
       "env": {
         "META_ACCESS_TOKEN": "your_token_here"
       }
@@ -69,14 +60,14 @@ Add to your MCP client config:
 }
 ```
 
-That's it. Your AI assistant now has access to 200 Meta tools.
+That's it. Your AI assistant now has access to 209 Meta tools.
 
 > Need a token? Go to the [Graph API Explorer](https://developers.facebook.com/tools/explorer), select your app, and generate one. See [Configuration](#configuration) for details.
 
 ### From Source
 
 ```bash
-git clone https://github.com/oliverames/meta-mcp-server.git
+git clone https://github.com/holms/meta-mcp-server.git
 cd meta-mcp-server
 npm install && npm run build
 ```
@@ -242,7 +233,7 @@ Debug tokens, check permissions, monitor rate limits, verify pixel health, and m
 
 ## Complete Tool Reference
 
-### Facebook Pages — 53 tools
+### Facebook Pages — 55 tools
 
 Everything a brand needs to manage their Facebook presence, messaging, and live broadcasts.
 
@@ -292,6 +283,8 @@ Everything a brand needs to manage their Facebook presence, messaging, and live 
 | `meta_block_user` | Block or unblock a user |
 | `meta_subscribe_page_webhooks` | Subscribe the page to webhook events |
 | `meta_publish_page_story` | Publish a Facebook Story (photo or video) |
+| `meta_publish_page_carousel` | Publish a multi-photo Facebook Page post |
+| `meta_get_page_stories` | Get active Facebook Page stories |
 | `meta_publish_page_reel` | Publish a Facebook Reel |
 | `meta_cross_post` | Cross-post to Facebook + Instagram simultaneously |
 | `meta_create_live_video` | Start or schedule a live video broadcast |
@@ -346,7 +339,7 @@ Full Instagram Business API — publishing, DMs, broadcast channels, engagement,
 | `meta_send_broadcast_channel_message` | Send a message to a broadcast channel |
 | `meta_create_broadcast_channel_poll` | Create a poll in a broadcast channel |
 
-### Ads Manager — 62 tools
+### Ads Manager — 65 tools
 
 Complete ad campaign lifecycle — create, optimize, test, analyze, and automate. Includes Advantage+ migration, A/B testing, and comprehensive pixel management.
 
@@ -354,8 +347,12 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 |:---|:---|
 | `meta_list_ad_accounts` | List ad accounts you have access to |
 | `meta_get_ad_account` | Get ad account details (status, currency, spend cap, balance) |
+| `meta_list_ad_studies` | List ad studies (A/B tests) for an ad account |
 | `meta_list_campaigns` | List campaigns with status filtering and pagination |
 | `meta_get_campaign` | Get a single campaign's full details |
+| `meta_copy_campaign` | Copy an existing campaign (`/{id}/copies`, optional deep copy) |
+| `meta_copy_adset` | Copy an ad set, optionally into a different campaign |
+| `meta_copy_ad` | Copy an ad, optionally into a different ad set |
 | `meta_create_campaign` | Create a campaign (supports Advantage+ Shopping for OUTCOME_SALES) |
 | `meta_update_campaign` | Update campaign name, status, budget, or migrate to Advantage+ |
 | `meta_delete_campaign` | Delete a campaign |
@@ -397,7 +394,6 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_update_pixel` | Update pixel settings (name, cookies, matching, data use) |
 | `meta_delete_pixel` | Delete a pixel |
 | `meta_share_pixel` | Share pixel access with another ad account |
-| `meta_get_pixel_events` | Get recent test events for debugging |
 | `meta_list_custom_conversions` | List custom conversion events |
 | `meta_create_custom_conversion` | Create a custom conversion from pixel events |
 | `meta_list_saved_audiences` | List saved audiences |
@@ -502,7 +498,7 @@ Generate visual charts from data for reports and presentations.
 | `meta_generate_chart` | Create bar, line, pie, doughnut, radar charts as PNG images |
 | `meta_generate_comparison_chart` | Generate side-by-side comparison charts (A/B, period-over-period) |
 
-### Ad Library & Utility — 4 tools
+### Ad Library & Utility — 3 tools
 
 | Tool | Description |
 |:---|:---|
@@ -719,9 +715,9 @@ src/
 │   ├── api.ts            MetaApiClient — dual Graph + Threads API
 │   └── utils.ts          Error handling, formatting, shared schemas
 └── tools/
-    ├── pages.ts          53 Facebook Page tools
+    ├── pages.ts          55 Facebook Page tools
     ├── instagram.ts      37 Instagram tools
-    ├── ads.ts            62 Ads Manager tools
+    ├── ads.ts            65 Ads Manager tools
     ├── threads.ts        22 Threads tools
     ├── commerce.ts       10 Commerce/Catalog tools
     ├── conversions.ts     2 Conversions API tools
@@ -729,7 +725,7 @@ src/
     ├── insights.ts        4 Insight tools
     ├── charts.ts          2 Chart generation tools
     ├── ad_library.ts      1 Ad Library tool
-    ├── utility.ts         3 Utility tools
+    ├── utility.ts         2 Utility tools
     └── scheduling.ts      4 Content scheduler tools
 ```
 
@@ -785,17 +781,13 @@ Development conventions: Zod `.strict()` schemas, `response_format` parameter on
 ---
 
 <p align="center">
-  <a href="https://www.buymeacoffee.com/oliverames">
-    <img src="https://img.shields.io/badge/Buy_Me_a_Coffee-support-f5a542?style=for-the-badge&logo=buy-me-a-coffee&logoColor=white" alt="Buy Me a Coffee">
-  </a>
-</p>
-
-<p align="center">
   <sub>
-    Built by <a href="https://ames.consulting">Oliver Ames</a> in Vermont
+    Originally built by <a href="https://ames.consulting">Oliver Ames</a> in Vermont
     &bull; <a href="https://github.com/oliverames">GitHub</a>
     &bull; <a href="https://linkedin.com/in/oliverames">LinkedIn</a>
     &bull; <a href="https://bsky.app/profile/oliverames.bsky.social">Bluesky</a>
+    <br>
+    Maintained by <a href="https://github.com/holms">Roman Gorodeckij</a>
   </sub>
 </p>
 
