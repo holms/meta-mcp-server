@@ -16,6 +16,7 @@ These are **agent skills** (SKILL.md format) — drop them into `.devin/skills/`
 | Manage product catalogs, feeds, DPA | `meta-catalog` | Catalog/feed setup, feed rules, product sets, diagnostics, product CRUD |
 | Get analytics — weekly briefs, content performance, demographics | `meta-reporting` | Recurring cross-channel reports, anomaly/trend detection, charts |
 | Research competitors, audiences, creative hooks | `meta-research` | Ad Library teardowns, targeting exploration, auction position, own-account archaeology |
+| Schedule posts/stories — timing mechanics deep-dive | `schedule-meta-posts` | Reference for the three scheduling mechanisms, windows, media rules, scheduler deployment |
 
 ## How they fit together
 
@@ -47,6 +48,4 @@ Every skill reads the same context file, so the agent knows your pages, IG accou
 
 ## Related
 
-- `schedule-meta-posts` — deep reference for post scheduling mechanics (native FB scheduling, IG scheduler, fallbacks)
-- `post-to-social` — otaku.lt-specific posting workflow
 - `docs/external-skills-survey.md` — survey of external Meta skill projects worth borrowing ideas from (API vs browser-based)
