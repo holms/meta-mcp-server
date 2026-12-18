@@ -669,14 +669,14 @@ Returns the new feed ID.`,
 Args:
   - business_id (string): Business Manager ID
   - name (string): Catalog name
-  - vertical (string): Catalog vertical — COMMON, COMMERCE, ENT, GAMING, HOTEL, LINK, MEDIA, ONLINE_GAMING, OTHER, PLACE, QUANTCAST_MEASUREMENT, STREAMING, TRAVEL
+  - vertical (string): Catalog vertical — commerce, activities, adoptable_pets, apps_and_software, articles_and_publications, automotive_models, avatar, destinations, flights, generic, home_listings, hotels, jobs, local_service_businesses, location_based_items, media_titles, offer_items, services, offline_commerce, test_vertical, transactable_items, vehicle_offers, vehicles
 
 Returns the new catalog ID.`,
       inputSchema: z
         .object({
           business_id: z.string().describe("Business Manager ID"),
           name: z.string().min(1).describe("Catalog name"),
-          vertical: z.string().default("COMMERCE").describe("Catalog vertical"),
+          vertical: z.string().default("commerce").describe("Catalog vertical"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -928,37 +928,403 @@ Args:
     }
   );
 
-  // ─── Validate Catalog Items ──────────────────────────────────────────────
+  // ─── Batch Catalog Items ─────────────────────────────────────────────────
   server.registerTool(
-    "meta_validate_catalog_items",
+    "meta_batch_catalog_items",
     {
-      title: "Validate Catalog Items",
-      description: `Validates product items against a catalog's data source requirements without uploading them (check_batch).
+      title: "Batch Upload Catalog Items",
+      description: `Creates, updates, or deletes product items in a catalog in one batch call (items_batch). Processing is asynchronous — returns batch handles to poll.
 
 Args:
   - catalog_id (string): Product catalog ID
-  - items (array): Product item objects to validate (same fields as catalog product entries: id/retailer_id, name, price, availability, etc.)
+  - method (string): "CREATE", "UPDATE", or "DELETE" — applied to every item
+  - items (array): Product item objects (id/retailer_id, title, description, availability, condition, price, link, image_link, brand, etc.)
 
-Returns per-item validation errors and warnings.`,
+Returns batch handles; items appear in the catalog after async processing.`,
       inputSchema: z
         .object({
           catalog_id: z.string(),
+          method: z.enum(["CREATE", "UPDATE", "DELETE"]).default("CREATE"),
           items: z.array(z.record(z.string(), z.unknown())).min(1).max(5000),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ catalog_id, method, items, response_format }) => {
+      try {
+        const requests = items.map((item) => ({ method, data: item }));
+        const result = await client.post<Record<string, unknown>>(`/${catalog_id}/items_batch`, {
+          item_type: "PRODUCT_ITEM",
+          requests,
+        });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        const handles = (result.handles as string[]) ?? [];
+        const errors = (result.validation_status as Array<{ errors?: Array<{ message?: string }> }>) ?? [];
+        const errorCount = errors.reduce((s, v) => s + (v.errors?.length ?? 0), 0);
+        return {
+          content: [{
+            type: "text",
+            text:
+              `Batch ${method} submitted for ${items.length} item${items.length === 1 ? "" : "s"} — processing is asynchronous.\n\n` +
+              (handles.length ? `- **Handles**: ${handles.map((h) => `\`${h}\``).join(", ")}\n` : "") +
+              (errorCount ? `- **Validation errors**: ${errorCount} — ${JSON.stringify(errors).slice(0, 500)}` : "- No synchronous validation errors."),
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Catalog Diagnostics ─────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_catalog_diagnostics",
+    {
+      title: "Get Catalog Diagnostics",
+      description: `Gets catalog-level diagnostic errors and warnings affecting item quality or ad delivery (missing fields, broken images, policy issues).
+
+Args:
+  - catalog_id (string): Product catalog ID
+  - severity (string, optional): Filter by severity if supported by the edge
+  - limit (number): Max results (default 50)`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          severity: z.string().optional(),
+          limit: z.number().int().min(1).max(200).default(50),
           response_format: ResponseFormatSchema,
         })
         .strict(),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ catalog_id, items, response_format }) => {
+    async ({ catalog_id, severity, limit, response_format }) => {
       try {
-        const result = await client.post<Record<string, unknown>>(`/${catalog_id}/check_batch`, {
-          item_type: "PRODUCT_ITEM",
-          data: items,
+        const params: Record<string, unknown> = {
+          fields: "id,severity,message,error_type,affected_item_count,affected_channels",
+          limit,
+        };
+        if (severity) params.severity = severity;
+        const data = await client.get<MetaPaginatedResponse<Record<string, unknown>>>(
+          `/${catalog_id}/diagnostics`,
+          params
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No catalog diagnostics — catalog is clean." }] };
+        }
+        const lines = [`# Catalog Diagnostics (${data.data.length})`, ""];
+        for (const d of data.data) {
+          lines.push(`- **${d.severity ?? "?"}** ${d.message ?? d.error_type ?? JSON.stringify(d).slice(0, 200)}`);
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "catalog diagnostics") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Catalog Data Sources ────────────────────────────────────────────────
+  server.registerTool(
+    "meta_list_catalog_data_sources",
+    {
+      title: "List Catalog Data Sources",
+      description: `Lists data sources connected to a product catalog — product feeds and other ingestion sources.
+
+Args:
+  - catalog_id (string): Product catalog ID`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ catalog_id, response_format }) => {
+      try {
+        const data = await client.get<MetaPaginatedResponse<Record<string, unknown>>>(
+          `/${catalog_id}/data_sources`,
+          { fields: "id,name,upload_type,ingestion_source_type", limit: 100 }
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No data sources on this catalog." }] };
+        }
+        const lines = [`# Catalog Data Sources (${data.data.length})`, ""];
+        for (const s of data.data) {
+          lines.push(`- **${s.name ?? s.id}** (\`${s.id}\`) — ${s.upload_type ?? "?"} / ${s.ingestion_source_type ?? "?"}`);
+        }
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Feed Rules ──────────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_list_feed_rules",
+    {
+      title: "List Feed Rules",
+      description: `Lists transformation rules on a product feed (column mapping, value mapping, letter case, fallback, regex).
+
+Args:
+  - feed_id (string): Product feed ID`,
+      inputSchema: z
+        .object({
+          feed_id: z.string(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ feed_id, response_format }) => {
+      try {
+        const data = await client.get<MetaPaginatedResponse<Record<string, unknown>>>(
+          `/${feed_id}/rules`,
+          { fields: "id,attribute,rule_type,params", limit: 100 }
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No rules on this feed." }] };
+        }
+        const lines = [`# Feed Rules (${data.data.length})`, ""];
+        for (const r of data.data) {
+          const params = (r.params as Array<{ key: string; value: string }>)?.map((p) => `${p.key}=${p.value}`).join(", ") ?? "";
+          lines.push(`- \`${r.id}\` — ${r.attribute} [${r.rule_type}] ${params}`);
+        }
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_create_feed_rule",
+    {
+      title: "Create Feed Rule",
+      description: `Creates a transformation rule on a product feed — maps or transforms attributes during ingestion without editing the source file.
+
+Args:
+  - feed_id (string): Product feed ID
+  - attribute (string): Meta product attribute (e.g. description, availability, price)
+  - rule_type (string): mapping_rule | value_mapping_rule | letter_case_rule | fallback_rule | regex_replace_rule
+  - params (object): Rule parameters — mapping_rule: {"map_from":"source_column"}; value_mapping_rule: {"value_mappings":{"old":"new"}}; letter_case_rule: {"type":"to_lower|to_upper|capitalize_first|capitalize_all"}; fallback_rule: {"fallback_value":"..."}; regex_replace_rule: {"pattern":"...","replacement":"..."}
+
+One rule per attribute+rule_type per feed.`,
+      inputSchema: z
+        .object({
+          feed_id: z.string(),
+          attribute: z.string().min(1),
+          rule_type: z.enum(["mapping_rule", "value_mapping_rule", "letter_case_rule", "fallback_rule", "regex_replace_rule"]),
+          params: z.record(z.string(), z.unknown()),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ feed_id, attribute, rule_type, params, response_format }) => {
+      try {
+        const result = await client.post<{ id: string }>(`/${feed_id}/rules`, {
+          attribute,
+          rule_type,
+          params,
         });
         if (response_format === "json") {
           return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
         }
-        return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        return { content: [{ type: "text", text: `Feed rule created.\n\n- **Rule ID**: \`${result.id}\`\n- **Attribute**: ${attribute}\n- **Type**: ${rule_type}` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_update_feed_rule",
+    {
+      title: "Update Feed Rule",
+      description: `Updates a feed rule's params in place. Attribute and rule_type are immutable.
+
+Args:
+  - rule_id (string): Feed rule ID
+  - params (object): New rule parameters (same shape as creation)`,
+      inputSchema: z
+        .object({
+          rule_id: z.string(),
+          params: z.record(z.string(), z.unknown()),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ rule_id, params, response_format }) => {
+      try {
+        const result = await client.post<Record<string, unknown>>(`/${rule_id}`, { params });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Feed rule \`${rule_id}\` updated.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_delete_feed_rule",
+    {
+      title: "Delete Feed Rule",
+      description: `Deletes a transformation rule from a product feed.
+
+Args:
+  - rule_id (string): Feed rule ID`,
+      inputSchema: z
+        .object({ rule_id: z.string() })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ rule_id }) => {
+      try {
+        const result = await client.delete<{ success: boolean }>(`/${rule_id}`);
+        return {
+          content: [{
+            type: "text",
+            text: result.success ? `Feed rule \`${rule_id}\` deleted.` : `Failed to delete feed rule \`${rule_id}\`.`,
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Feed Uploads ────────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_list_feed_uploads",
+    {
+      title: "List Feed Uploads",
+      description: `Lists upload sessions for a product feed, newest first — status, item counts, and errors.
+
+Args:
+  - feed_id (string): Product feed ID
+  - limit (number): Max results (default 25)`,
+      inputSchema: z
+        .object({
+          feed_id: z.string(),
+          limit: z.number().int().min(1).max(100).default(25),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ feed_id, limit, response_format }) => {
+      try {
+        const data = await client.get<MetaPaginatedResponse<Record<string, unknown>>>(
+          `/${feed_id}/uploads`,
+          {
+            fields: "id,end_time,start_time,status,num_uploaded,num_detected_items,num_invalid_entries",
+            limit,
+          }
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No uploads on this feed yet." }] };
+        }
+        const lines = [`# Feed Uploads (${data.data.length})`, ""];
+        for (const u of data.data) {
+          lines.push(
+            `- \`${u.id}\` — ${u.status ?? "?"}${u.end_time ? `, ended ${u.end_time}` : ""}: ${u.num_uploaded ?? "?"} uploaded / ${u.num_detected_items ?? "?"} detected${u.num_invalid_entries ? `, ${u.num_invalid_entries} invalid` : ""}`
+          );
+        }
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_trigger_feed_upload",
+    {
+      title: "Trigger Feed Upload",
+      description: `Triggers an immediate upload on a product feed from a file URL, without waiting for the schedule.
+
+Args:
+  - feed_id (string): Product feed ID
+  - file_url (string): Public URL of the feed file (CSV, TSV, XML, RSS)
+
+Returns the upload session ID — poll with meta_list_feed_uploads.`,
+      inputSchema: z
+        .object({
+          feed_id: z.string(),
+          file_url: z.string().url(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ feed_id, file_url, response_format }) => {
+      try {
+        const result = await client.post<{ id: string }>(`/${feed_id}/uploads`, { url: file_url });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Feed upload triggered.\n\n- **Upload ID**: \`${result.id}\`\n- **Source**: ${truncateField(file_url, 100)}` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Product Set Products ────────────────────────────────────────────────
+  server.registerTool(
+    "meta_list_product_set_products",
+    {
+      title: "List Product Set Products",
+      description: `Lists products belonging to a product set.
+
+Args:
+  - product_set_id (string): Product set ID
+  - limit (number): Max results (default 25)`,
+      inputSchema: z
+        .object({
+          product_set_id: z.string(),
+          limit: z.number().int().min(1).max(100).default(25),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ product_set_id, limit, response_format }) => {
+      try {
+        const data = await client.get<MetaPaginatedResponse<Product>>(
+          `/${product_set_id}/products`,
+          { fields: PRODUCT_LIST_FIELDS, limit }
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No products in this set." }] };
+        }
+        const lines = [`# Product Set Products (${data.data.length})`, ""];
+        for (const p of data.data) {
+          lines.push(`- **${p.name ?? p.id}** (\`${p.id}\`)${p.price ? ` — ${p.price} ${p.currency ?? ""}` : ""}`);
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "product set products") }] };
       } catch (error) {
         return errorResult(error);
       }
