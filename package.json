@@ -1,7 +1,7 @@
 {
-  "name": "@oliverames/meta-mcp-server",
-  "version": "3.0.1",
-  "description": "The most comprehensive MCP server for Meta Business Suite — 200 tools across Facebook Pages, Instagram, Threads, Ads Manager, Commerce, Conversions API, and more",
+  "name": "@holms/meta-mcp-server",
+  "version": "3.1.0",
+  "description": "The most comprehensive MCP server for Meta Business Suite — 209 tools across Facebook Pages, Instagram, Threads, Ads Manager, Commerce, Conversions API, and more",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -21,10 +21,17 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/oliverames/meta-mcp-server.git"
+    "url": "https://github.com/holms/meta-mcp-server.git"
   },
   "license": "MIT",
-  "author": "Oliver Ames",
+  "author": "Roman Gorodeckij <holms@holms.lt>",
+  "contributors": [
+    "Oliver Ames (original author)"
+  ],
+  "bugs": {
+    "url": "https://github.com/holms/meta-mcp-server/issues"
+  },
+  "homepage": "https://github.com/holms/meta-mcp-server",
   "keywords": [
     "mcp",
     "meta",
