@@ -1,6 +1,6 @@
 # Facebook Page Insights — Complete Metric Reference
 
-Source: Meta Graph API v21.0 — /{page_id}/insights endpoint
+Source: Meta Graph API v26.0 — /{page_id}/insights endpoint
 
 ## Page Impressions
 

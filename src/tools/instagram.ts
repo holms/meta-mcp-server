@@ -602,11 +602,12 @@ Returns: Current usage and quota remaining.`,
 Args:
   - ig_account_id (string): Instagram account ID
   - metrics (string[]): Metrics to retrieve. Options:
-      Interactions: accounts_engaged, total_interactions, likes, comments, shares, saves, replies, reposts, reach, views, profile_links_taps, account_repost_count
-      Legacy: impressions (deprecated v22.0+), follower_count, email_contacts, phone_call_clicks, text_message_clicks, get_directions_clicks, profile_views, website_clicks
+      Interactions: accounts_engaged, total_interactions, likes, comments, shares, saves, replies, reposts, quotes, reach, views, content_views, total_views, viewers, profile_links_taps
+      Legacy: follower_count, website_clicks, profile_views, online_followers, follows_and_unfollows, follower_demographics_percentage, active_follower_count
+      Threads crosspost: threads_likes, threads_replies, threads_followers, threads_follower_demographics, threads_views, threads_clicks, threads_reposts
       Demographics: engaged_audience_demographics, reached_audience_demographics, follower_demographics, online_followers
 
-Note: account_repost_count (Dec 2025) returns the total number of reposts across the account for the given period.
+Note: impressions was removed from the valid account-insights metric set in Graph API v26.0 — requesting it returns error (#100).
   - metric_type (string): 'total_value' (default, required by interaction metrics) or 'time_series' (for supporting metrics such as reach).
   - period (string): 'day', 'week', 'days_28', 'month', 'lifetime' (lifetime only for demographic metrics)
   - since (string, optional): Start date YYYY-MM-DD
@@ -620,7 +621,7 @@ Note: demographic metrics require 100+ followers. online_followers only availabl
           ig_account_id: z.string(),
           metrics: z
             .array(z.string())
-            .default(["reach", "accounts_engaged", "total_interactions", "likes", "comments", "shares", "saves", "profile_links_taps", "account_repost_count"])
+            .default(["reach", "accounts_engaged", "total_interactions", "likes", "comments", "shares", "saves", "profile_links_taps", "reposts"])
             .describe("Metric names (see description for full list)"),
           period: z.enum(["day", "week", "days_28", "month", "lifetime"]).default("day"),
           metric_type: z.enum(["time_series", "total_value"]).default("total_value").describe("Aggregation type supported by the requested metrics"),
@@ -707,12 +708,12 @@ Args:
   - media_id (string): Instagram media ID (from meta_get_instagram_media)
   - metrics (string[]): Metrics vary by media type:
       Photos/Carousels: reach, likes, comments, shares, saved, total_interactions, follows, profile_visits, profile_activity, views, impressions (deprecated)
-      Reels/Video: reach, likes, comments, shares, saved, total_interactions, follows, profile_visits, profile_activity, views, ig_reels_avg_watch_time, ig_reels_video_view_total_time, reels_skip_rate, repost_count, crossposted_views, facebook_views, impressions (deprecated), plays (deprecated), clips_replays_count (deprecated)
+      Reels/Video: reach, likes, comments, shares, saved, total_interactions, follows, profile_visits, profile_activity, views, ig_reels_avg_watch_time, ig_reels_video_view_total_time, reels_skip_rate, reposts, crossposted_views, facebook_views, impressions (deprecated)
       Stories: reach, shares, follows, profile_visits, profile_activity, replies, navigation, total_interactions, views, impressions (deprecated)
 
-  New Reels metrics (Dec 2025):
+  Reels metrics:
     - reels_skip_rate: Percentage of viewers who skip within first 3 seconds
-    - repost_count: Number of reposts of this media
+    - reposts: Number of reposts of this media
     - crossposted_views: Total views across Instagram and Facebook (for crossposted content)
     - facebook_views: Facebook-specific views for crossposted Reels
 
@@ -722,7 +723,7 @@ Args:
           media_id: z.string().describe("Instagram media ID"),
           metrics: z
             .array(z.string())
-            .default(["reach", "likes", "comments", "shares", "saved", "total_interactions", "repost_count"])
+            .default(["reach", "likes", "comments", "shares", "saved", "total_interactions", "reposts"])
             .describe("Metric names (options depend on media type — see description)"),
           breakdown: z.enum(["action_type", "story_navigation_action_type"]).optional().describe("For profile_activity or navigation metrics"),
           response_format: ResponseFormatSchema,
@@ -1893,15 +1894,15 @@ Returns: Message ID.`,
   server.registerTool(
     "meta_get_instagram_broadcast_channels",
     {
-      title: "List Instagram Broadcast Channels",
-      description: `Lists broadcast channels for an Instagram professional account.
+      title: "List Instagram Broadcast Channels (Deprecated)",
+      description: `Deprecated. Meta does not expose a third-party Broadcast Channels Graph endpoint — /{ig-user}/broadcast_channels returns (#2500) Unknown path components.
 
-Broadcast channels enable one-to-many messaging from creators/brands to subscribers.
+This tool remains registered so callers get a structured deprecation signal instead of a Meta API error.
 
 Args:
   - ig_account_id (string): Instagram account ID
 
-Returns: Channel IDs, names, descriptions, subscriber counts.`,
+Returns: Structured IG_BROADCAST_CHANNELS_DEPRECATED error.`,
       inputSchema: z
         .object({
           ig_account_id: z.string().describe("Instagram account ID"),
@@ -1910,33 +1911,21 @@ Returns: Channel IDs, names, descriptions, subscriber counts.`,
         .strict(),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    async ({ ig_account_id, response_format }) => {
-      try {
-        const data = await client.get<{ data: Array<{ id: string; name: string; description?: string; subscriber_count?: number; created_time?: string }> }>(
-          `/${ig_account_id}/broadcast_channels`,
-          { fields: "id,name,description,subscriber_count,created_time" }
-        );
+    async () => {
+      const message =
+        "meta_get_instagram_broadcast_channels is no longer supported. " +
+        "Meta does not expose a third-party Broadcast Channels Graph endpoint. " +
+        "For supported one-to-one messaging use the Instagram Messaging conversations/messages tools. " +
+        "See https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/";
 
-        if (!data.data?.length) {
-          return { content: [{ type: "text", text: "No broadcast channels found for this account." }] };
-        }
-
-        if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
-        }
-
-        const lines = [`# Broadcast Channels (${data.data.length})`, ""];
-        for (const ch of data.data) {
-          lines.push(`## ${ch.name} (\`${ch.id}\`)`);
-          if (ch.description) lines.push(`- **Description**: ${truncateField(ch.description, 150)}`);
-          if (ch.subscriber_count !== undefined) lines.push(`- **Subscribers**: ${formatNumber(ch.subscriber_count)}`);
-          if (ch.created_time) lines.push(`- **Created**: ${formatDate(ch.created_time)}`);
-          lines.push("");
-        }
-        return { content: [{ type: "text", text: lines.join("\n") }] };
-      } catch (error) {
-        return errorResult(error);
-      }
+      return {
+        content: [{ type: "text" as const, text: `Error [IG_BROADCAST_CHANNELS_DEPRECATED]: ${message}` }],
+        structuredContent: {
+          code: "IG_BROADCAST_CHANNELS_DEPRECATED",
+          message,
+        },
+        isError: true as const,
+      };
     }
   );
 
