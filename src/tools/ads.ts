@@ -3581,6 +3581,86 @@ Returns: Study details including winner, confidence level, and per-cell metrics.
     }
   );
 
+  // ─── Get / Update A/B Test (Ad Study) ────────────────────────────────────
+  server.registerTool(
+    "meta_get_ad_study",
+    {
+      title: "Get A/B Test Details",
+      description: `Gets details for a single A/B test (ad study).
+
+Args:
+  - study_id (string): Ad study ID`,
+      inputSchema: z
+        .object({
+          study_id: z.string(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ study_id, response_format }) => {
+      try {
+        const data = await client.get<Record<string, unknown>>(`/${study_id}`, {
+          fields: "id,name,description,type,start_time,end_time,results,cells,confidence_level",
+        });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        const lines = [`# A/B Test: ${data.name ?? study_id}`, ""];
+        if (data.type) lines.push(`- **Type**: ${data.type}`);
+        if (data.description) lines.push(`- **Description**: ${data.description}`);
+        if (data.start_time) lines.push(`- **Start**: ${formatDate(data.start_time as string)}`);
+        if (data.end_time) lines.push(`- **End**: ${formatDate(data.end_time as string)}`);
+        if (data.confidence_level) lines.push(`- **Confidence**: ${data.confidence_level}%`);
+        if (data.cells) lines.push(`- **Cells**: ${(data.cells as unknown[]).length}`);
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_update_ad_study",
+    {
+      title: "Update A/B Test",
+      description: `Updates an A/B test's name or description.
+
+Args:
+  - study_id (string): Ad study ID
+  - name (string, optional): New name
+  - description (string, optional): New description
+
+At least one field is required.`,
+      inputSchema: z
+        .object({
+          study_id: z.string(),
+          name: z.string().min(1).optional(),
+          description: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ study_id, name, description, response_format }) => {
+      try {
+        if (!name && description === undefined) {
+          return { content: [{ type: "text", text: "Error: provide name or description." }], isError: true };
+        }
+        const body: Record<string, unknown> = {};
+        if (name) body.name = name;
+        if (description !== undefined) body.description = description;
+        const result = await client.post<Record<string, unknown>>(`/${study_id}`, body);
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `A/B test \`${study_id}\` updated.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
   // ─── List Lead Gen Forms ──────────────────────────────────────────────
   server.registerTool(
     "meta_list_leadgen_forms",
