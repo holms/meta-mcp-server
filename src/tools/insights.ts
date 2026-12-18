@@ -920,4 +920,173 @@ Args:
       }
     }
   );
+
+  // ─── Advertiser Context ────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_advertiser_context",
+    {
+      title: "Get Advertiser Context",
+      description: `Builds an overview of the ad account's business context and marketing funnel for the period — account info, headline metrics, funnel stages (impressions → clicks → link clicks → landing page views → results), and per-objective performance.
+
+Use this as a starting point before deeper analysis: it summarizes what the account is doing and where the funnel leaks.
+
+Args:
+  - ad_account_id (string): Ad account ID (e.g., act_123456789)
+  - date_preset (string): Date range preset (default: last_30d)
+  - since / until (string, optional): Custom date range YYYY-MM-DD`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          date_preset: DatePresetSchema,
+          since: z.string().optional(),
+          until: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ ad_account_id, date_preset, since, until, response_format }) => {
+      try {
+        const rangeParams: Record<string, unknown> =
+          since && until ? { time_range: { since, until } } : { date_preset };
+
+        const [account, insights, campaigns] = await Promise.all([
+          client.get<Record<string, unknown>>(`/${ad_account_id}`, {
+            fields: "name,account_id,currency,timezone_name,spend_cap,amount_spent,balance",
+          }),
+          client.get<MetaPaginatedResponse<InsightData>>(`/${ad_account_id}/insights`, {
+            fields: [
+              "impressions",
+              "reach",
+              "frequency",
+              "clicks",
+              "inline_link_clicks",
+              "outbound_clicks",
+              "spend",
+              "cpm",
+              "cpc",
+              "ctr",
+              "actions",
+              "cost_per_action_type",
+            ].join(","),
+            level: "account",
+            ...rangeParams,
+          }),
+          client.get<MetaPaginatedResponse<Record<string, unknown>>>(`/${ad_account_id}/campaigns`, {
+            fields: "name,objective,status,effective_status,daily_budget,lifetime_budget",
+            limit: 100,
+          }),
+        ]);
+
+        const row = insights.data?.[0];
+        const num = (v: unknown) => {
+          const n = parseFloat(String(v ?? 0));
+          return Number.isFinite(n) ? n : 0;
+        };
+        const actionValue = (types: string[]) =>
+          (row?.actions ?? [])
+            .filter((a) => types.includes(a.action_type))
+            .reduce((s, a) => s + num(a.value), 0);
+        const actionCost = (types: string[]) =>
+          (row?.cost_per_action_type ?? [])
+            .filter((a) => types.includes(a.action_type))
+            .reduce((s, a) => s + num(a.value), 0);
+
+        // Group campaigns by objective for the funnel summary
+        const byObjective = new Map<string, { total: number; active: number; spend: number }>();
+        for (const c of campaigns.data ?? []) {
+          const obj = String(c.objective ?? "unknown");
+          const g = byObjective.get(obj) ?? { total: 0, active: 0, spend: 0 };
+          g.total += 1;
+          if (["ACTIVE", "CAMPAIGN_PAUSED"].includes(String(c.effective_status))) g.active += 1;
+          g.spend += num(c.daily_budget) + num(c.lifetime_budget);
+          byObjective.set(obj, g);
+        }
+
+        const funnel = [
+          { stage: "Impressions", value: num(row?.impressions) },
+          { stage: "Clicks", value: num(row?.clicks) },
+          { stage: "Link clicks", value: num(row?.inline_link_clicks ?? row?.clicks) },
+          { stage: "Landing page views", value: actionValue(["landing_page_view"]) },
+        ];
+        // Result actions = everything that isn't engagement/navigation noise
+        const resultActions = (row?.actions ?? []).filter(
+          (a) => !["link_click", "post_engagement", "page_engagement", "landing_page_view"].includes(a.action_type)
+        );
+        const resultsTotal = resultActions.reduce((s, a) => s + num(a.value), 0);
+        if (resultsTotal > 0) funnel.push({ stage: "Results", value: resultsTotal });
+
+        const context = {
+          account: {
+            id: ad_account_id,
+            name: account.name,
+            currency: account.currency,
+            timezone: account.timezone_name,
+            spend_cap: account.spend_cap,
+            amount_spent: account.amount_spent,
+            balance: account.balance,
+          },
+          period: since && until ? { since, until } : { preset: date_preset },
+          headline: {
+            spend: num(row?.spend),
+            impressions: num(row?.impressions),
+            reach: num(row?.reach),
+            frequency: num(row?.frequency),
+            clicks: num(row?.clicks),
+            cpm: num(row?.cpm),
+            cpc: num(row?.cpc),
+            ctr: num(row?.ctr),
+          },
+          funnel,
+          result_actions: resultActions.sort((a, b) => num(b.value) - num(a.value)).slice(0, 10),
+          campaigns_by_objective: [...byObjective.entries()].map(([objective, g]) => ({
+            objective,
+            campaigns: g.total,
+            active: g.active,
+            configured_budget: g.spend,
+          })),
+        };
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(context, null, 2) }] };
+        }
+
+        const lines = [
+          `# Advertiser Context — ${account.name ?? ad_account_id}`,
+          `**Account**: ${account.account_id ?? ad_account_id} | **Currency**: ${account.currency ?? "?"} | **Timezone**: ${account.timezone_name ?? "?"}`,
+          `**Period**: ${since && until ? `${since} → ${until}` : date_preset}`,
+          "",
+          "## Headline",
+          `- Spend: $${num(row?.spend).toFixed(2)} | Impressions: ${formatNumber(String(Math.round(num(row?.impressions))))} | Reach: ${formatNumber(String(Math.round(num(row?.reach))))}`,
+          `- Clicks: ${formatNumber(String(Math.round(num(row?.clicks))))} | CTR: ${num(row?.ctr).toFixed(2)}% | CPC: $${num(row?.cpc).toFixed(2)} | CPM: $${num(row?.cpm).toFixed(2)}`,
+          "",
+          "## Funnel",
+        ];
+        for (const f of funnel) {
+          const pct = funnel[0].value > 0 ? ((f.value / funnel[0].value) * 100).toFixed(1) : "—";
+          lines.push(`- ${f.stage}: ${formatNumber(String(Math.round(f.value)))} (${pct}% of impressions)`);
+        }
+        lines.push("");
+        if (context.result_actions.length) {
+          lines.push("## Result actions");
+          for (const a of context.result_actions.slice(0, 8)) {
+            lines.push(`- ${a.action_type}: ${formatNumber(a.value)}${actionCost([a.action_type]) > 0 ? ` (avg $${(actionCost([a.action_type]) / Math.max(num(a.value), 1)).toFixed(2)})` : ""}`);
+          }
+          lines.push("");
+        }
+        lines.push("## Campaigns by objective");
+        for (const o of context.campaigns_by_objective) {
+          lines.push(`- ${o.objective}: ${o.campaigns} campaigns (${o.active} active)`);
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "advertiser context") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }

@@ -3822,6 +3822,199 @@ At least one field is required.`,
     }
   );
 
+  // ─── Check Experiment Eligibility ─────────────────────────────────────────
+  server.registerTool(
+    "meta_check_experiment_eligibility",
+    {
+      title: "Check Experiment Eligibility",
+      description: `Checks whether an ad account (or specific published campaigns/ad sets/ads) can run A/B tests (split tests / holdouts).
+
+Evaluates account standing, entity count and status, budgets, and existing running studies, then reports eligibility plus warnings and recommendations. This is a best-effort check against the public Marketing API — Meta may still reject study creation for reasons only visible server-side.
+
+Args:
+  - ad_account_id (string): Ad account ID (e.g., act_123456789)
+  - entity_ids (array, optional): Campaign, ad set, or ad IDs to check (all must be the same type). When omitted, evaluates the account's active campaigns.
+  - response_format (string): "text" (default) or "json"`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string().describe("Ad account ID (e.g., act_123456789)"),
+          entity_ids: z
+            .array(z.string())
+            .max(50)
+            .optional()
+            .describe("Published campaign/ad set/ad IDs of one type to check; omit to evaluate account campaigns"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ ad_account_id, entity_ids, response_format }) => {
+      try {
+        const num = (v: unknown) => {
+          const n = parseFloat(String(v ?? 0));
+          return Number.isFinite(n) ? n : 0;
+        };
+
+        const [account, campaigns, studies] = await Promise.all([
+          client.get<Record<string, unknown>>(`/${ad_account_id}`, {
+            fields: "name,account_id,currency,timezone_name,amount_spent,spend_cap,balance",
+          }),
+          client.get<MetaPaginatedResponse<Record<string, unknown>>>(`/${ad_account_id}/campaigns`, {
+            fields: "id,name,objective,status,effective_status,daily_budget,lifetime_budget",
+            limit: 100,
+          }),
+          client.get<MetaPaginatedResponse<Record<string, unknown>>>(`/${ad_account_id}/ad_studies`, {
+            fields: "id,name,type,start_time,end_time",
+            limit: 50,
+          }).catch(() => ({ data: [] }) as MetaPaginatedResponse<Record<string, unknown>>),
+        ]);
+
+        const allCampaigns = campaigns.data ?? [];
+        const activeCampaigns = allCampaigns.filter((c) =>
+          ["ACTIVE"].includes(String(c.effective_status))
+        );
+        const now = new Date();
+        const runningStudies = (studies.data ?? []).filter((s) => {
+          const end = s.end_time ? new Date(String(s.end_time)) : null;
+          return !end || end > now;
+        });
+
+        // Resolve entities to check: explicit IDs or active campaigns
+        interface EntityCheck {
+          id: string;
+          name: string;
+          status: string;
+          has_budget: boolean;
+          objective?: string;
+        }
+        const entities: EntityCheck[] = [];
+        const entityErrors: string[] = [];
+
+        if (entity_ids?.length) {
+          for (const id of entity_ids) {
+            try {
+              const e = await client.get<Record<string, unknown>>(`/${id}`, {
+                fields: "id,name,status,effective_status,daily_budget,lifetime_budget",
+              });
+              let objective: string | undefined;
+              try {
+                const withObj = await client.get<Record<string, unknown>>(`/${id}`, { fields: "objective" });
+                objective = withObj.objective ? String(withObj.objective) : undefined;
+              } catch {
+                /* ads/ad sets have no objective field */
+              }
+              entities.push({
+                id,
+                name: String(e.name ?? id),
+                status: String(e.effective_status ?? e.status ?? "unknown"),
+                has_budget: num(e.daily_budget) > 0 || num(e.lifetime_budget) > 0,
+                objective,
+              });
+            } catch (err) {
+              entityErrors.push(`${id}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          }
+        } else {
+          for (const c of activeCampaigns.slice(0, 50)) {
+            entities.push({
+              id: String(c.id),
+              name: String(c.name ?? c.id),
+              status: String(c.effective_status),
+              has_budget: num(c.daily_budget) > 0 || num(c.lifetime_budget) > 0,
+              objective: c.objective ? String(c.objective) : undefined,
+            });
+          }
+        }
+
+        // Eligibility assessment
+        const warnings: string[] = [];
+        const blockers: string[] = [];
+        const eligibleEntities = entities.filter((e) => e.status === "ACTIVE");
+
+        if (!entities.length) {
+          blockers.push("No eligible entities found — need at least 2 active campaigns/ad sets/ads to compare.");
+        } else if (entities.length < 2) {
+          blockers.push(`Only ${entities.length} entit${entities.length === 1 ? "y" : "ies"} to check — an A/B test needs at least 2.`);
+        }
+        if (eligibleEntities.length < 2 && entities.length >= 2) {
+          warnings.push(`Only ${eligibleEntities.length} of ${entities.length} entities are ACTIVE — paused entities can't serve in a test.`);
+        }
+        const noBudget = entities.filter((e) => e.status === "ACTIVE" && !e.has_budget);
+        if (noBudget.length) {
+          warnings.push(`${noBudget.length} active ${noBudget.length === 1 ? "entity has" : "entities have"} no campaign-level budget — budget may live on ad sets (fine for campaign tests) or delivery may stall.`);
+        }
+        const archived = entities.filter((e) => ["ARCHIVED", "DELETED"].includes(e.status));
+        if (archived.length) {
+          blockers.push(`${archived.length} ${archived.length === 1 ? "entity is" : "entities are"} ARCHIVED/DELETED and can't be used.`);
+        }
+        if (runningStudies.length) {
+          warnings.push(`${runningStudies.length} stud${runningStudies.length === 1 ? "y is" : "ies are"} already scheduled/running (${runningStudies.map((s) => s.name ?? s.id).join(", ")}) — overlapping tests on the same entities may conflict.`);
+        }
+        if (num(account.amount_spent) === 0) {
+          warnings.push("Account shows zero lifetime spend — brand-new accounts may face additional review or minimum-volume requirements Meta doesn't document publicly.");
+        }
+        entityErrors.forEach((e) => warnings.push(`Could not load entity: ${e}`));
+
+        const splitTestEligible = blockers.length === 0 && eligibleEntities.length >= 2;
+        const holdoutEligible = blockers.length === 0 && eligibleEntities.length >= 1 && activeCampaigns.length >= 1;
+
+        const result = {
+          ad_account: { id: ad_account_id, name: account.name, currency: account.currency },
+          entities_checked: entities.length,
+          active_entities: eligibleEntities.length,
+          running_studies: runningStudies.length,
+          eligibility: {
+            split_test: splitTestEligible ? "likely_eligible" : "not_eligible",
+            holdout: holdoutEligible ? "likely_eligible" : "not_eligible",
+            lift_study: "not_assessable_via_api — check Ads Manager → Experiments",
+          },
+          blockers,
+          warnings,
+          entities: entities.map((e) => ({
+            id: e.id,
+            name: e.name,
+            status: e.status,
+            objective: e.objective,
+            has_budget: e.has_budget,
+          })),
+          note: "Best-effort check via Marketing API. Final eligibility is decided by Meta at study creation.",
+        };
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+
+        const lines = [
+          `# Experiment Eligibility — ${account.name ?? ad_account_id}`,
+          `**Entities checked**: ${entities.length} (${eligibleEntities.length} active) | **Running studies**: ${runningStudies.length}`,
+          "",
+          `- **A/B test (split test)**: ${splitTestEligible ? "✅ likely eligible" : "❌ not eligible"}`,
+          `- **Holdout**: ${holdoutEligible ? "✅ likely eligible" : "❌ not eligible"}`,
+          `- **Lift study**: ⚠️ not assessable via API — check Ads Manager → Experiments`,
+          "",
+        ];
+        if (blockers.length) {
+          lines.push("## Blockers");
+          blockers.forEach((b) => lines.push(`- ⛔ ${b}`));
+          lines.push("");
+        }
+        if (warnings.length) {
+          lines.push("## Warnings");
+          warnings.forEach((w) => lines.push(`- ⚠️ ${w}`));
+          lines.push("");
+        }
+        lines.push("## Entities");
+        for (const e of entities.slice(0, 20)) {
+          lines.push(`- \`${e.id}\` ${e.name} — ${e.status}${e.objective ? ` (${e.objective})` : ""}`);
+        }
+        if (entities.length > 20) lines.push(`- …and ${entities.length - 20} more`);
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "experiment eligibility") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
   // ─── List Lead Gen Forms ──────────────────────────────────────────────
   server.registerTool(
     "meta_list_leadgen_forms",
