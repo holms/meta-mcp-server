@@ -520,6 +520,10 @@ Generate visual charts from data for reports and presentations.
 | `THREADS_ACCESS_TOKEN` | No | None | Threads API token. Required only for Threads publishing, replies, and insights tools. |
 | `SENTRY_DSN` | No | None | Turns on optional error reporting to that Sentry project. See [Error reporting](#error-reporting). |
 | `META_GRAPH_API_VERSION` | No | `v26.0` | Graph API version override (e.g. `v24.0` for rollback). Must match `v<major>.<minor>`; invalid values fall back to the default with a warning on stderr. |
+| `MCP_TRANSPORT` | No | `stdio` | Transport to serve: `stdio` (default) or `http` (Streamable HTTP). |
+| `MCP_HTTP_HOST` | No | `127.0.0.1` | Bind address for HTTP mode. |
+| `MCP_HTTP_PORT` | No | `3333` | Port for HTTP mode. |
+| `MCP_HTTP_TOKEN` | When `MCP_TRANSPORT=http` | None | Bearer token required on `POST /mcp` (minimum 32 characters). The server refuses to start without it. |
 
 ### 1. Create a Meta App
 
@@ -602,6 +606,23 @@ This means you can skip setting env vars entirely if you have `op` installed and
 ```
 
 Works with any MCP client that supports **stdio transport**. `THREADS_ACCESS_TOKEN` is optional — only needed for Threads tools.
+
+---
+
+## Remote / HTTP mode
+
+By default the server speaks MCP over stdio. Set `MCP_TRANSPORT=http` to serve the same tools over Streamable HTTP instead — useful for remote or containerized deployments:
+
+```bash
+MCP_TRANSPORT=http MCP_HTTP_TOKEN="$(openssl rand -hex 32)" node dist/index.js
+```
+
+- `POST /mcp` — the MCP endpoint (stateless; a fresh server instance per request, shared API client so the page-token cache persists). Clients must send `Authorization: Bearer <MCP_HTTP_TOKEN>`; the check is constant-time and the server refuses to start if the token is missing or shorter than 32 characters.
+- `GET /healthz` — unauthenticated liveness probe returning `{"status":"ok"}`.
+- `GET`/`DELETE /mcp` return `405`; all other paths return `404`. Request bodies are capped at 1 MB.
+- `MCP_HTTP_HOST` (default `127.0.0.1`) and `MCP_HTTP_PORT` (default `3333`) control binding. When bound to a loopback address the SDK's DNS-rebinding protection is enabled automatically.
+
+> **Security:** HTTP mode is plain HTTP with bearer-token auth only — no OAuth, no TLS. Keep it on loopback or behind a TLS-terminating reverse proxy (nginx, Caddy, Cloudflare Tunnel) and never expose it directly to the internet. Treat `MCP_HTTP_TOKEN` like a password: generate it with `openssl rand -hex 32` and store it in your secret manager.
 
 ---
 
