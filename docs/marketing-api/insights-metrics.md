@@ -1,6 +1,6 @@
 # Marketing API Insights — Complete Metric Reference
 
-Source: Meta Marketing API v21.0
+Source: Meta Marketing API v26.0
 
 ## Requested via INSIGHT_FIELDS constant
 

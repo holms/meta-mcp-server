@@ -1,6 +1,6 @@
 # Instagram Insights API — Complete Metric Reference
 
-Source: Meta Instagram Graph API v21.0+
+Source: Meta Instagram Graph API v26.0+
 
 ## Account-Level Insights (`/{ig_user_id}/insights`)
 

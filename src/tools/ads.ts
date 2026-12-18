@@ -207,6 +207,7 @@ Args:
   - stop_time (string, optional): ISO 8601 end date (required for lifetime budget)
   - bid_strategy (string, optional): Bid strategy. Use LOWEST_COST_WITHOUT_CAP unless a cap is required.
   - special_ad_categories (string[], optional): Required for housing, employment, credit ads
+  - is_adset_budget_sharing_enabled (boolean, optional): Allow ad sets to share budget; only applies when no campaign-level budget is set (defaults to false there)
 
 Note: For OUTCOME_SALES objective, Advantage+ Shopping campaigns are available. These use Meta's AI to optimize targeting and placements automatically. Create a standard campaign first, then use meta_migrate_campaign_to_advantage_plus to convert it.
 
@@ -237,6 +238,10 @@ Returns the new campaign ID.`,
             .array(z.enum(["HOUSING", "EMPLOYMENT", "CREDIT", "ISSUES_ELECTIONS_POLITICS", "NONE"]))
             .default(["NONE"])
             .describe("Special ad category compliance"),
+          is_adset_budget_sharing_enabled: z
+            .boolean()
+            .optional()
+            .describe("Allow ad sets to share part of their budgets. Only applies when the campaign has no campaign-level budget (neither daily_budget nor lifetime_budget); defaults to false in that case"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -247,7 +252,7 @@ Returns the new campaign ID.`,
         openWorldHint: false,
       },
     },
-    async ({ ad_account_id, name, objective, status, daily_budget, lifetime_budget, stop_time, bid_strategy, special_ad_categories, response_format }) => {
+    async ({ ad_account_id, name, objective, status, daily_budget, lifetime_budget, stop_time, bid_strategy, special_ad_categories, is_adset_budget_sharing_enabled, response_format }) => {
       try {
         const fields: Record<string, unknown> = {
           name,
@@ -259,6 +264,12 @@ Returns the new campaign ID.`,
         if (bid_strategy) fields.bid_strategy = bid_strategy;
         if (lifetime_budget) fields.lifetime_budget = lifetime_budget;
         if (stop_time) fields.stop_time = stop_time;
+        // Graph API requires is_adset_budget_sharing_enabled when the campaign
+        // has no campaign-level budget (error 4834004); it is ignored for
+        // campaigns that do have one, so only send it in that case.
+        if (!daily_budget && !lifetime_budget) {
+          fields.is_adset_budget_sharing_enabled = is_adset_budget_sharing_enabled ?? false;
+        }
 
         const result = await client.post<{ id: string }>(
           `/${ad_account_id}/campaigns`,
@@ -299,6 +310,7 @@ Args:
   - daily_budget (number, optional): New daily budget in cents
   - lifetime_budget (number, optional): New lifetime budget in cents
   - bid_strategy (string, optional): New bid strategy
+  - is_adset_budget_sharing_enabled (boolean, optional): Allow ad sets to share part of their budgets
   - migrate_to_advantage_plus (boolean, optional): Migrate this campaign to Advantage+ Shopping (keeps original campaign ID)`,
       inputSchema: z
         .object({
@@ -311,6 +323,7 @@ Args:
             .enum(["LOWEST_COST_WITHOUT_CAP", "LOWEST_COST_WITH_BID_CAP", "COST_CAP", "LOWEST_COST_WITH_MIN_ROAS"])
             .optional(),
           migrate_to_advantage_plus: z.boolean().optional().describe("Migrate this campaign to Advantage+ Shopping (keeps original campaign ID)"),
+          is_adset_budget_sharing_enabled: z.boolean().optional().describe("Allow ad sets to share part of their budgets"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -321,7 +334,7 @@ Args:
         openWorldHint: false,
       },
     },
-    async ({ campaign_id, name, status, daily_budget, lifetime_budget, bid_strategy, migrate_to_advantage_plus, response_format }) => {
+    async ({ campaign_id, name, status, daily_budget, lifetime_budget, bid_strategy, migrate_to_advantage_plus, is_adset_budget_sharing_enabled, response_format }) => {
       try {
         const fields: Record<string, unknown> = {};
         if (name) fields.name = name;
@@ -330,6 +343,7 @@ Args:
         if (lifetime_budget) fields.lifetime_budget = lifetime_budget;
         if (bid_strategy) fields.bid_strategy = bid_strategy;
         if (migrate_to_advantage_plus !== undefined) fields.migrate_to_advantage_plus = migrate_to_advantage_plus;
+        if (is_adset_budget_sharing_enabled !== undefined) fields.is_adset_budget_sharing_enabled = is_adset_budget_sharing_enabled;
 
         const result = await client.post<{ success: boolean }>(`/${campaign_id}`, fields);
 
@@ -1495,7 +1509,7 @@ Returns: Estimated daily reach and audience size.`,
 Args:
   - adset_id (string): Ad set ID
 
-Returns: Estimated daily outcomes (reach, impressions, actions) and bid suggestion.`,
+Returns: Estimated reach bounds (estimate_mau_lower_bound/upper_bound) and estimate_ready flag. The former daily_outcomes_curve, estimate_dau, budget_guardrail, estimate_mau and bid_estimate fields no longer exist on this endpoint.`,
       inputSchema: z
         .object({
           adset_id: z.string(),
@@ -1508,7 +1522,10 @@ Returns: Estimated daily outcomes (reach, impressions, actions) and bid suggesti
       try {
         const data = await client.get<{ data: unknown[] }>(
           `/${adset_id}/delivery_estimate`,
-          { fields: "daily_outcomes_curve,estimate_dau,estimate_mau,bid_estimate" }
+          // daily_outcomes_curve, budget_guardrail and estimate_dau were removed
+          // from Delivery Estimate in Graph API v26.0; estimate_mau and
+          // bid_estimate never existed here (bid_estimate deprecated since v3.0).
+          { fields: "estimate_mau_lower_bound,estimate_mau_upper_bound,estimate_ready" }
         );
 
         if (response_format === "json") {
@@ -1817,47 +1834,10 @@ Args:
     }
   );
 
-  // ─── Get Pixel Events ─────────────────────────────────────────────────
-  server.registerTool(
-    "meta_get_pixel_events",
-    {
-      title: "Get Pixel Events",
-      description: `Gets recent events received by a pixel (for debugging).
-
-Args:
-  - pixel_id (string): Pixel ID`,
-      inputSchema: z
-        .object({
-          pixel_id: z.string(),
-          response_format: ResponseFormatSchema,
-        })
-        .strict(),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    },
-    async ({ pixel_id, response_format }) => {
-      try {
-        const data = await client.get<{ data: { event_name?: string; count?: number; error_count?: number; error_message?: string }[] }>(
-          `/${pixel_id}/test_events`, {}
-        );
-
-        if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
-        }
-
-        if (!data.data?.length) {
-          return { content: [{ type: "text", text: "No recent events found for this pixel." }] };
-        }
-
-        const lines = [`# Recent Pixel Events (\`${pixel_id}\`)`, "", `| Event | Count | Errors | Error Message |`, `|-------|-------|--------|---------------|`];
-        for (const evt of data.data) {
-          lines.push(`| ${evt.event_name ?? "—"} | ${evt.count ?? 0} | ${evt.error_count ?? 0} | ${truncateField(evt.error_message, 100) ?? "—"} |`);
-        }
-        return { content: [{ type: "text", text: lines.join("\n") }] };
-      } catch (error) {
-        return errorResult(error);
-      }
-    }
-  );
+  // meta_get_pixel_events removed: GET /{pixel_id}/test_events does not exist
+  // in current Graph API versions (returns #2500 Unknown path components).
+  // Use meta_test_conversion_events with a test_event_code to verify event
+  // delivery, or view recent events in Events Manager > Test Events.
 
   // ─── List Custom Conversions ───────────────────────────────────────────
   server.registerTool(
@@ -3247,16 +3227,16 @@ Returns: Minimum budget requirements per bid strategy.`,
     "meta_list_offline_event_sets",
     {
       title: "List Offline Event Sets",
-      description: `Lists offline conversion event sets for an ad account.
+      description: `Lists custom conversions for offline conversion management on an ad account.
 
-Offline event sets track conversions that happen outside of digital channels (in-store purchases, phone orders, etc.).
+Meta's legacy offline conversion data set ad-account edge was discontinued with the Offline Conversions API (May 2025). This tool now reads the supported customconversions edge, which returns CustomConversion nodes that can reference offline event sets or other event sources (datasets/pixels).
 
 Args:
   - ad_account_id (string): Ad account ID (e.g., act_123456789)
   - limit (number): Max results (1–100, default 25)
   - after (string, optional): Pagination cursor
 
-Returns: Event set IDs, names, and configuration.`,
+Returns: Custom conversion IDs, names, event source details, and configuration.`,
       inputSchema: z
         .object({
           ad_account_id: z.string(),
@@ -3270,7 +3250,7 @@ Returns: Event set IDs, names, and configuration.`,
     async ({ ad_account_id, limit, after, response_format }) => {
       try {
         const params: Record<string, unknown> = {
-          fields: "id,name,description,is_auto_assigned,event_stats,last_fired_time",
+          fields: "id,name,pixel,custom_event_type,rule,creation_time,event_source_id,action_source_type",
           limit,
         };
         if (after) params.after = after;
@@ -3278,26 +3258,30 @@ Returns: Event set IDs, names, and configuration.`,
         const data = await client.get<MetaPaginatedResponse<{
           id: string;
           name: string;
-          description?: string;
-          is_auto_assigned?: boolean;
-          event_stats?: string;
-          last_fired_time?: string;
-        }>>(`/${ad_account_id}/offline_conversion_data_sets`, params);
+          pixel?: { id: string };
+          custom_event_type?: string;
+          rule?: string;
+          creation_time?: string;
+          event_source_id?: string;
+          action_source_type?: string;
+        }>>(`/${ad_account_id}/customconversions`, params);
 
         if (!data.data?.length) {
-          return { content: [{ type: "text", text: "No offline event sets found." }] };
+          return { content: [{ type: "text", text: "No offline custom conversions found." }] };
         }
 
         if (response_format === "json") {
           return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
         }
 
-        const lines = [`# Offline Event Sets (${data.data.length})`, ""];
+        const lines = [`# Offline Custom Conversions (${data.data.length})`, ""];
         for (const es of data.data) {
           lines.push(`## ${es.name} (\`${es.id}\`)`);
-          if (es.description) lines.push(`- **Description**: ${es.description}`);
-          if (es.last_fired_time) lines.push(`- **Last Event**: ${formatDate(es.last_fired_time)}`);
-          if (es.is_auto_assigned !== undefined) lines.push(`- **Auto-assigned**: ${es.is_auto_assigned}`);
+          if (es.custom_event_type) lines.push(`- **Event type**: ${es.custom_event_type}`);
+          if (es.action_source_type) lines.push(`- **Action source**: ${es.action_source_type}`);
+          if (es.event_source_id) lines.push(`- **Event source**: \`${es.event_source_id}\``);
+          if (es.pixel?.id) lines.push(`- **Pixel**: \`${es.pixel.id}\``);
+          if (es.creation_time) lines.push(`- **Created**: ${formatDate(es.creation_time)}`);
           lines.push("");
         }
         return { content: [{ type: "text", text: lines.join("\n") }] };
@@ -3312,69 +3296,70 @@ Returns: Event set IDs, names, and configuration.`,
     "meta_send_offline_event",
     {
       title: "Send Offline Conversion Event",
-      description: `Sends an offline conversion event to a Meta offline event set.
+      description: `Sends an offline conversion event via the Conversions API (CAPI).
 
-Used for tracking in-store purchases, phone orders, or other offline conversions.
+The legacy Offline Conversions API was discontinued in May 2025. Offline events (in-store purchases, phone orders, etc.) are now sent to a dataset — a pixel/dataset ID — with action_source "physical_store". See meta_send_conversion_event for the general CAPI tool; this tool is a convenience wrapper for offline action sources.
 
 Args:
-  - event_set_id (string): Offline event set ID (from meta_list_offline_event_sets)
+  - dataset_id (string): Dataset (pixel) ID that receives the event
   - event_name (string): Event name (e.g., "Purchase", "Lead")
   - event_time (number): Unix timestamp of the conversion
-  - user_data (object): Customer match data — at least one of: email, phone, fn (first name), ln (last name), ct (city), st (state), zip, country, external_id. All PII must be SHA256 hashed.
+  - user_data (object): Customer match data using CAPI keys — em (hashed email), ph (hashed phone), fn, ln, ct, st, zp, country, external_id, etc. All PII must be SHA256 hashed.
   - custom_data (object, optional): { currency, value, content_name, order_id }
-  - upload_tag (string, optional): Tag for grouping uploads
+  - action_source (string, optional): Defaults to "physical_store". Other offline-friendly values: "phone_call", "chat", "email", "other".
+  - event_id (string, optional): Deduplication ID
 
 Returns: Number of events received.`,
       inputSchema: z
         .object({
-          event_set_id: z.string().describe("Offline event set ID"),
+          dataset_id: z.string().describe("Dataset (pixel) ID that receives the event"),
           event_name: z.string().describe("Event name (e.g., 'Purchase')"),
           event_time: z.number().describe("Unix timestamp"),
-          user_data: z.record(z.string(), z.string()).describe("Customer match data (hashed PII)"),
+          user_data: z.record(z.string(), z.string()).describe("Customer match data — CAPI user_data keys (hashed PII)"),
           custom_data: z.object({
             currency: z.string().optional(),
             value: z.number().optional(),
             content_name: z.string().optional(),
             order_id: z.string().optional(),
           }).optional(),
-          upload_tag: z.string().optional().describe("Tag for grouping uploads"),
+          action_source: z.enum(["physical_store", "phone_call", "chat", "email", "other"]).default("physical_store").describe("Where the offline conversion originated"),
+          event_id: z.string().optional().describe("Deduplication ID"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    async ({ event_set_id, event_name, event_time, user_data, custom_data, upload_tag, response_format }) => {
+    async ({ dataset_id, event_name, event_time, user_data, custom_data, action_source, event_id, response_format }) => {
       try {
         const event: Record<string, unknown> = {
-          match_keys: user_data,
           event_name,
           event_time,
+          action_source,
+          user_data,
         };
-        if (custom_data?.currency) event.currency = custom_data.currency;
-        if (custom_data?.value !== undefined) event.value = custom_data.value;
-        if (custom_data?.content_name) event.content_name = custom_data.content_name;
-        if (custom_data?.order_id) event.order_id = custom_data.order_id;
+        if (custom_data) event.custom_data = custom_data;
+        if (event_id) event.event_id = event_id;
 
-        const payload: Record<string, unknown> = {
-          data: [event],
-        };
-        if (upload_tag) payload.upload_tag = upload_tag;
-
-        const result = await client.post<{ num_processed_entries: number; entries_processed?: number }>(
-          `/${event_set_id}/events`,
-          payload
+        const result = await client.post<{ events_received: number; messages?: string[]; fbtrace_id?: string }>(
+          `/${dataset_id}/events`,
+          { data: [event] }
         );
 
         if (response_format === "json") {
           return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
         }
 
-        return {
-          content: [{
-            type: "text",
-            text: `Offline event sent.\n\n- **Events Processed**: ${result.num_processed_entries ?? result.entries_processed ?? "unknown"}\n- **Event Name**: ${event_name}\n- **Event Set**: \`${event_set_id}\``,
-          }],
-        };
+        const lines = [
+          `# Offline Event Sent`,
+          "",
+          `- **Events Received**: ${result.events_received}`,
+          `- **Event Name**: ${event_name}`,
+          `- **Dataset**: \`${dataset_id}\``,
+          `- **Action Source**: ${action_source}`,
+        ];
+        if (result.fbtrace_id) lines.push(`- **Trace ID**: ${result.fbtrace_id}`);
+        if (result.messages?.length) lines.push("", "**Messages**:", ...result.messages.map((m) => `- ${m}`));
+        return { content: [{ type: "text", text: lines.join("\n") }] };
       } catch (error) {
         return errorResult(error);
       }

@@ -1,4 +1,18 @@
-export const GRAPH_API_VERSION = "v21.0";
+const DEFAULT_GRAPH_API_VERSION = "v26.0";
+
+// META_GRAPH_API_VERSION overrides the default (e.g. "v24.0" for rollback).
+function resolveGraphApiVersion(): string {
+  const override = process.env.META_GRAPH_API_VERSION;
+  if (!override) return DEFAULT_GRAPH_API_VERSION;
+  if (/^v\d+\.\d+$/.test(override)) return override;
+  console.error(
+    `meta-mcp-server: ignoring invalid META_GRAPH_API_VERSION "${override}" ` +
+      `(expected a value like "v26.0"); using ${DEFAULT_GRAPH_API_VERSION}.`
+  );
+  return DEFAULT_GRAPH_API_VERSION;
+}
+
+export const GRAPH_API_VERSION = resolveGraphApiVersion();
 export const GRAPH_API_BASE = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 export const CHARACTER_LIMIT = 25000;
 

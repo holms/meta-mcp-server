@@ -2161,6 +2161,8 @@ Args:
       title: "Get Page Ratings/Reviews",
       description: `Gets ratings and reviews for a Facebook Page.
 
+Note: Meta deprecated page recommendations in Graph API v22.0 — this edge may return error code 12 on newer versions or for Pages where it is no longer served.
+
 Args:
   - page_id (string): Facebook Page ID
   - limit (number): Max results (default 20)`,

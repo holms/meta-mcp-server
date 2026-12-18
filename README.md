@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <code>200 tools</code> &bull;
+  <code>199 tools</code> &bull;
   <code>7 platforms</code> &bull;
-  <code>Graph API v21.0</code>
+  <code>Graph API v26.0</code>
 </p>
 
 <p align="center">
@@ -519,6 +519,7 @@ Generate visual charts from data for reports and presentations.
 | `META_ACCESS_TOKEN` | Yes | None | Long-lived Meta Graph API token for Facebook Pages, Instagram, Ads Manager, Commerce, Conversions API, Audiences, Insights, and utility tools. |
 | `THREADS_ACCESS_TOKEN` | No | None | Threads API token. Required only for Threads publishing, replies, and insights tools. |
 | `SENTRY_DSN` | No | None | Turns on optional error reporting to that Sentry project. See [Error reporting](#error-reporting). |
+| `META_GRAPH_API_VERSION` | No | `v26.0` | Graph API version override (e.g. `v24.0` for rollback). Must match `v<major>.<minor>`; invalid values fall back to the default with a warning on stderr. |
 
 ### 1. Create a Meta App
 
@@ -664,7 +665,7 @@ src/
 
 ### Key Design Decisions
 
-- **Dual API client** — Handles both `graph.facebook.com/v21.0` and `graph.threads.net/v1.0` with separate base URLs and tokens
+- **Dual API client** — Handles both `graph.facebook.com/v26.0` (overridable via `META_GRAPH_API_VERSION`) and `graph.threads.net/v1.0` with separate base URLs and tokens
 - **Page token caching** — `meta_list_pages` caches page-scoped tokens; subsequent tools look them up by page ID
 - **Two-step container publishing** — Instagram and Threads require container → publish flow; the server handles this automatically with video processing polling
 - **Parallel carousel processing** — All carousel items created concurrently via `Promise.allSettled`; partial failures report which items succeeded
@@ -677,7 +678,7 @@ src/
 
 ## API Coverage
 
-Targets **Meta Graph API v21.0** and **Threads API v1.0**.
+Targets **Meta Graph API v26.0** (default; override with the `META_GRAPH_API_VERSION` env var, e.g. `v24.0` for rollback) and **Threads API v1.0**.
 
 | API | Status |
 |:---|:---|
