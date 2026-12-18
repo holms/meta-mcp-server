@@ -12,6 +12,7 @@ import {
 } from "./error-reporting.js";
 import { sanitizeTransport } from "./services/redact.js";
 import { startHttpServer } from "./http-server.js";
+import { startContentScheduler } from "./scheduler.js";
 
 // Optional Sentry reporting; a no-op unless SENTRY_DSN is set.
 await initErrorReporting({ release: `meta-mcp-server@${SERVER_VERSION}` });
@@ -42,6 +43,11 @@ const token = process.env.META_ACCESS_TOKEN ?? "";
 const threadsToken = process.env.THREADS_ACCESS_TOKEN;
 
 const client = new MetaApiClient(token, threadsToken);
+
+// Optional persistent scheduler for content Meta cannot schedule natively.
+// Runs in whichever process has META_SCHEDULER=1; the worker lock keeps a
+// single publisher even if several processes share META_SCHEDULER_DIR.
+startContentScheduler(client);
 
 const transportMode = (process.env.MCP_TRANSPORT ?? "stdio").toLowerCase();
 

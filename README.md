@@ -510,6 +510,17 @@ Generate visual charts from data for reports and presentations.
 | `meta_debug_token` | Inspect your token: type, validity, expiry, permissions, associated app and user |
 | `meta_health_check` | Check server health: token status, cached tokens, API connectivity |
 
+### Content Scheduler — 4 tools
+
+Persistent scheduler for content Meta cannot schedule natively (requires `META_SCHEDULER=1`; see [Content Scheduler](#content-scheduler)).
+
+| Tool | Description |
+|:---|:---|
+| `meta_schedule_instagram_content` | Schedule an Instagram photo, Reel, carousel, or Story for later publication |
+| `meta_schedule_facebook_story` | Schedule a Facebook Page photo or video Story |
+| `meta_list_scheduled_content` | List scheduled/published/failed/cancelled jobs, optionally by status |
+| `meta_cancel_scheduled_content` | Cancel a job that is still `scheduled` |
+
 ---
 
 ## Configuration
@@ -524,6 +535,9 @@ Generate visual charts from data for reports and presentations.
 | `MCP_HTTP_HOST` | No | `127.0.0.1` | Bind address for HTTP mode. |
 | `MCP_HTTP_PORT` | No | `3333` | Port for HTTP mode. |
 | `MCP_HTTP_TOKEN` | When `MCP_TRANSPORT=http` | None | Bearer token required on `POST /mcp` (minimum 32 characters). The server refuses to start without it. |
+| `META_SCHEDULER` | No | unset | Set to `1` to enable the persistent content scheduler (Instagram posts/reels/carousels/stories and Facebook Page stories — media Meta cannot schedule natively). See [Content Scheduler](#content-scheduler). |
+| `META_SCHEDULER_DIR` | No | `~/.local/state/meta-mcp-server` | Directory for scheduler job files and locks. |
+| `META_SCHEDULER_GRACE_SECONDS` | No | `3600` | How late a job may be picked up before it is marked `missed` instead of published. |
 
 ### 1. Create a Meta App
 
@@ -626,6 +640,37 @@ MCP_TRANSPORT=http MCP_HTTP_TOKEN="$(openssl rand -hex 32)" node dist/index.js
 
 ---
 
+## Content Scheduler
+
+Meta's APIs publish Instagram posts, Reels, carousels, Stories, and Facebook Page stories **immediately** — none of them accept a `scheduled_publish_time`. The optional content scheduler fills that gap: it stores jobs on disk and publishes them from a long-running server process when they come due.
+
+Enable it with `META_SCHEDULER=1`:
+
+```bash
+META_SCHEDULER=1 MCP_TRANSPORT=http MCP_HTTP_TOKEN="$(openssl rand -hex 32)" node dist/index.js
+```
+
+> **The process must stay running.** Jobs are only published while a scheduler-enabled process is alive and ticking (every 30 seconds). HTTP mode is the recommended deployment because stdio servers exit when the MCP client disconnects — with stdio, schedule your content and keep the client session open, or jobs will be marked `missed`.
+
+**Tools** (all return structured `SCHEDULER_DISABLED` errors when the scheduler is off):
+
+| Tool | Description |
+|:---|:---|
+| `meta_schedule_instagram_content` | Schedule an Instagram IMAGE / REELS / CAROUSEL / STORIES post (`ig_account_id`, media fields, `scheduled_publish_time`) |
+| `meta_schedule_facebook_story` | Schedule a Facebook Page photo or video Story (`page_id`, `media_url`, `media_type`, `scheduled_publish_time`) |
+| `meta_list_scheduled_content` | List jobs, optionally filtered by status |
+| `meta_cancel_scheduled_content` | Cancel a job that is still `scheduled` |
+
+**How it works:**
+
+- `scheduled_publish_time` is a Unix timestamp (seconds), 10 minutes to 75 days ahead. Identical content scheduled for the same time returns the existing job.
+- A worker lock (atomic directory + pid check) ensures only **one** process publishes, even if several share `META_SCHEDULER_DIR`.
+- Status flow: `scheduled → publishing → published | failed | uncertain`, plus `cancelled` and `missed`. `publishing` is persisted **before** calling Meta; a job found in `publishing` after a restart becomes `uncertain` and is never retried automatically — reconcile it on Meta first.
+- Jobs more than `META_SCHEDULER_GRACE_SECONDS` (default 1 hour) overdue when picked up become `missed` rather than publishing stale content.
+- Publishing reuses the exact same Graph API flows as the interactive publish tools — container create → poll until `FINISHED` → `media_publish` for Instagram; unpublished photo + `photo_stories` / resumable `video_stories` upload for Facebook.
+
+---
+
 ## How It Works
 
 The server starts without any tokens configured — no crashes, no "failed" status in MCP settings. When you call a tool without proper auth, you get a clear setup message.
@@ -664,7 +709,10 @@ fb_exchange_token=CURRENT_TOKEN"
 
 ```
 src/
-├── index.ts              Server entry point (stdio transport)
+├── index.ts              Server entry point (stdio + HTTP transports)
+├── server.ts             MCP server assembly (shared by both transports)
+├── scheduler.ts          Persistent content scheduler (opt-in via META_SCHEDULER=1)
+├── publish.ts            Shared Instagram/Facebook publish flows
 ├── constants.ts          API versions, base URLs, field constants
 ├── types.ts              TypeScript interfaces for Meta entities
 ├── services/
@@ -681,7 +729,8 @@ src/
     ├── insights.ts        4 Insight tools
     ├── charts.ts          2 Chart generation tools
     ├── ad_library.ts      1 Ad Library tool
-    └── utility.ts         3 Utility tools
+    ├── utility.ts         3 Utility tools
+    └── scheduling.ts      4 Content scheduler tools
 ```
 
 ### Key Design Decisions

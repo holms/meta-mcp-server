@@ -9,6 +9,28 @@ import {
   InstagramComment,
   MetaPaginatedResponse,
 } from "../types.js";
+import {
+  CarouselItemsNotReadyError,
+  ContainerNotReadyError,
+  publishInstagramCarousel,
+  publishInstagramPhoto,
+  publishInstagramReel,
+  publishInstagramStory,
+} from "../publish.js";
+
+/** Rejects scheduled_publish_time with a pointer to the scheduler tools. */
+function scheduledPublishTimeRejection(scheduled_publish_time: number | undefined) {
+  if (scheduled_publish_time === undefined) return null;
+  return {
+    isError: true as const,
+    content: [
+      {
+        type: "text" as const,
+        text: "Instagram publishing is always immediate — scheduled_publish_time is not supported by this tool. Use meta_schedule_instagram_content to schedule this content instead (requires META_SCHEDULER=1 on a running server).",
+      },
+    ],
+  };
+}
 
 const IG_MEDIA_CHILD_FIELDS = "id,media_type,media_url,permalink,thumbnail_url,timestamp,username";
 const IG_HASHTAG_MEDIA_FIELDS = "id,media_type,media_url,permalink,caption,like_count,comments_count,timestamp";
@@ -172,9 +194,9 @@ Args:
 
 Returns: Media ID of the published post.
 
-Scheduling: NOT supported — the Instagram Content Publishing API publishes
-immediately and has no scheduled_publish_time/publish_at parameter. Hold the
-post in your own queue and call this tool when it's time to publish.
+Scheduling: NOT supported by this tool — the Instagram Content Publishing API
+publishes immediately. Use meta_schedule_instagram_content (requires
+META_SCHEDULER=1) to schedule posts for later.
 
 Limitations:
   - JPEG only (no PNG, GIF, HEIC)
@@ -187,6 +209,11 @@ Limitations:
           caption: z.string().optional().describe("Post caption"),
           alt_text: z.string().optional().describe("Alt text for accessibility"),
           location_id: z.string().optional().describe("Facebook Place ID"),
+          scheduled_publish_time: z
+            .number()
+            .int()
+            .optional()
+            .describe("NOT supported — rejected; use meta_schedule_instagram_content"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -197,27 +224,20 @@ Limitations:
         openWorldHint: false,
       },
     },
-    async ({ ig_account_id, image_url, caption, alt_text, location_id, response_format }) => {
+    async ({ ig_account_id, image_url, caption, alt_text, location_id, scheduled_publish_time, response_format }) => {
+      const rejection = scheduledPublishTimeRejection(scheduled_publish_time);
+      if (rejection) return rejection;
       try {
-        // Step 1: Create container
-        const containerFields: Record<string, unknown> = { image_url };
-        if (caption) containerFields.caption = caption;
-        if (alt_text) containerFields.alt_text = alt_text;
-        if (location_id) containerFields.location_id = location_id;
-
-        const container = await client.post<{ id: string }>(
-          `/${ig_account_id}/media`,
-          containerFields
-        );
-
-        // Step 2: Publish (media_publish accepts only creation_id — always immediate)
-        const result = await client.post<{ id: string }>(
-          `/${ig_account_id}/media_publish`,
-          { creation_id: container.id }
-        );
+        const published = await publishInstagramPhoto(client, {
+          ig_account_id,
+          image_url,
+          caption,
+          alt_text,
+          location_id,
+        });
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+          return { content: [{ type: "text", text: JSON.stringify({ id: published.media_id }, null, 2) }] };
         }
 
         return {
@@ -227,13 +247,22 @@ Limitations:
               text: [
                 "Photo published on Instagram successfully.",
                 "",
-                `- **Media ID**: \`${result.id}\``,
-                `- **Container ID**: \`${container.id}\``,
+                `- **Media ID**: \`${published.media_id}\``,
+                `- **Container ID**: \`${published.container_ids[0]}\``,
               ].join("\n"),
             },
           ],
         };
       } catch (error) {
+        if (error instanceof ContainerNotReadyError) {
+          return {
+            isError: true,
+            content: [{
+              type: "text",
+              text: `Container created (\`${error.containerId}\`) but processing status: ${error.status}. Check it with meta_check_instagram_container and publish with meta_publish_instagram_container once it reports FINISHED.`,
+            }],
+          };
+        }
         return errorResult(error);
       }
     }
@@ -258,13 +287,18 @@ Notes:
   - Video must be on a publicly accessible server
   - Check container status before publishing — video processing can take time
   - Use meta_check_instagram_container to check readiness
-  - Scheduling: NOT supported — the Instagram API publishes immediately; hold the post in your own queue and call this tool at the right time`,
+  - Scheduling: NOT supported by this tool — use meta_schedule_instagram_content (requires META_SCHEDULER=1)`,
       inputSchema: z
         .object({
           ig_account_id: z.string(),
           video_url: z.string().url().describe("Public URL of the video"),
           caption: z.string().optional(),
           share_to_feed: z.boolean().default(true),
+          scheduled_publish_time: z
+            .number()
+            .int()
+            .optional()
+            .describe("NOT supported — rejected; use meta_schedule_instagram_content"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -275,46 +309,19 @@ Notes:
         openWorldHint: false,
       },
     },
-    async ({ ig_account_id, video_url, caption, share_to_feed, response_format }) => {
+    async ({ ig_account_id, video_url, caption, share_to_feed, scheduled_publish_time, response_format }) => {
+      const rejection = scheduledPublishTimeRejection(scheduled_publish_time);
+      if (rejection) return rejection;
       try {
-        const containerFields: Record<string, unknown> = {
-          media_type: "REELS",
+        const published = await publishInstagramReel(client, {
+          ig_account_id,
           video_url,
+          caption,
           share_to_feed,
-        };
-        if (caption) containerFields.caption = caption;
-
-        const container = await client.post<{ id: string }>(
-          `/${ig_account_id}/media`,
-          containerFields
-        );
-
-        // Poll status (video needs processing time)
-        const statusCode = await client.pollContainerStatus(container.id, "instagram");
-
-        if (statusCode !== "FINISHED") {
-          return {
-            content: [
-              {
-                type: "text",
-                text: [
-                  `Container created (\`${container.id}\`) but video processing status: ${statusCode}.`,
-                  "",
-                  "If status is FINISHED, publish with:",
-                  `\`meta_publish_instagram_container\` with container_id: \`${container.id}\``,
-                ].join("\n"),
-              },
-            ],
-          };
-        }
-
-        const result = await client.post<{ id: string }>(
-          `/${ig_account_id}/media_publish`,
-          { creation_id: container.id }
-        );
+        });
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+          return { content: [{ type: "text", text: JSON.stringify({ id: published.media_id }, null, 2) }] };
         }
 
         return {
@@ -324,12 +331,27 @@ Notes:
               text: [
                 "Reel published successfully.",
                 "",
-                `- **Media ID**: \`${result.id}\``,
+                `- **Media ID**: \`${published.media_id}\``,
               ].join("\n"),
             },
           ],
         };
       } catch (error) {
+        if (error instanceof ContainerNotReadyError) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: [
+                  `Container created (\`${error.containerId}\`) but video processing status: ${error.status}.`,
+                  "",
+                  "If status is FINISHED, publish with:",
+                  `\`meta_publish_instagram_container\` with container_id: \`${error.containerId}\``,
+                ].join("\n"),
+              },
+            ],
+          };
+        }
         return errorResult(error);
       }
     }
@@ -347,12 +369,17 @@ Args:
   - media_url (string): Public URL of the image or video
   - media_type (string): 'IMAGE' or 'VIDEO'
 
-Returns: Media ID of the published story. Both image and video containers are polled until Meta reports FINISHED before publishing. If publication fails after container creation, the error includes its container ID so the same container can be reconciled and resumed.`,
+Returns: Media ID of the published story. Both image and video containers are polled until Meta reports FINISHED before publishing. If publication fails after container creation, the error includes its container ID so the same container can be reconciled and resumed. Scheduling is not supported by this tool — use meta_schedule_instagram_content (requires META_SCHEDULER=1) for STORIES media_type.`,
       inputSchema: z
         .object({
           ig_account_id: z.string(),
           media_url: z.string().url().describe("Public URL of image or video"),
           media_type: z.enum(["IMAGE", "VIDEO"]).describe("Type of story media"),
+          scheduled_publish_time: z
+            .number()
+            .int()
+            .optional()
+            .describe("NOT supported — rejected; use meta_schedule_instagram_content"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -363,29 +390,43 @@ Returns: Media ID of the published story. Both image and video containers are po
         openWorldHint: false,
       },
     },
-    async ({ ig_account_id, media_url, media_type, response_format }) => {
+    async ({ ig_account_id, media_url, media_type, scheduled_publish_time, response_format }) => {
+      const rejection = scheduledPublishTimeRejection(scheduled_publish_time);
+      if (rejection) return rejection;
       let containerId: string | undefined;
       let containerStatus: string | undefined;
       try {
-        const containerFields: Record<string, unknown> = {
-          media_type: "STORIES",
-          ...(media_type === "IMAGE" ? { image_url: media_url } : { video_url: media_url }),
-        };
-
-        const container = await client.post<{ id: string }>(
-          `/${ig_account_id}/media`,
-          containerFields
+        const published = await publishInstagramStory(
+          client,
+          { ig_account_id, media_url, media_type },
+          {
+            onContainer: (id) => {
+              containerId = id;
+            },
+            onStatus: (_id, status) => {
+              containerStatus = status;
+            },
+          }
         );
-        containerId = container.id;
 
-        // Meta can take time to prepare image Story containers too. Never call
-        // media_publish until the same container is explicitly FINISHED.
-        containerStatus = await client.pollContainerStatus(container.id, "instagram");
-        if (containerStatus !== "FINISHED") {
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify({ id: published.media_id }, null, 2) }] };
+        }
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Story published successfully.\n\n- **Media ID**: \`${published.media_id}\``,
+            },
+          ],
+        };
+      } catch (error) {
+        if (error instanceof ContainerNotReadyError) {
           const detail = {
             error: "Instagram Story container is not ready to publish.",
-            container_id: container.id,
-            container_status: containerStatus,
+            container_id: error.containerId,
+            container_status: error.status,
             next_step: "Reconcile active Instagram Stories first. If it was not published, check this same container and resume it only when FINISHED.",
           };
           return {
@@ -394,24 +435,6 @@ Returns: Media ID of the published story. Both image and video containers are po
               : `${detail.error}\n\n- **Container ID**: \`${detail.container_id}\`\n- **Status**: ${detail.container_status}\n\n${detail.next_step}` }],
           };
         }
-
-        const result = await client.post<{ id: string }>(`/${ig_account_id}/media_publish`, {
-          creation_id: container.id,
-        });
-
-        if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
-        }
-
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Story published successfully.\n\n- **Media ID**: \`${result.id}\``,
-            },
-          ],
-        };
-      } catch (error) {
         const failure = errorResult(error);
         if (!containerId) return failure;
         const message = failure.content[0]?.text ?? "Instagram Story publication failed.";
@@ -451,9 +474,7 @@ Args:
 
 Returns: Media ID of the published carousel.
 
-Scheduling: NOT supported — the Instagram Content Publishing API publishes
-immediately and has no scheduled_publish_time/publish_at parameter. Hold the
-post in your own queue and call this tool when it's time to publish.`,
+Scheduling: NOT supported by this tool — use meta_schedule_instagram_content with media_type CAROUSEL (requires META_SCHEDULER=1).`,
       inputSchema: z
         .object({
           ig_account_id: z.string(),
@@ -468,6 +489,11 @@ post in your own queue and call this tool when it's time to publish.`,
             .max(10)
             .describe("Media items for carousel (2–10)"),
           caption: z.string().optional(),
+          scheduled_publish_time: z
+            .number()
+            .int()
+            .optional()
+            .describe("NOT supported — rejected; use meta_schedule_instagram_content"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -478,74 +504,15 @@ post in your own queue and call this tool when it's time to publish.`,
         openWorldHint: false,
       },
     },
-    async ({ ig_account_id, items, caption, response_format }) => {
+    async ({ ig_account_id, items, caption, scheduled_publish_time, response_format }) => {
+      const rejection = scheduledPublishTimeRejection(scheduled_publish_time);
+      if (rejection) return rejection;
       try {
-        // Step 1: Create all item containers in parallel
-        const results = await Promise.allSettled(
-          items.map(async (item) => {
-            const fields: Record<string, unknown> = {
-              is_carousel_item: "true",
-              ...(item.type === "IMAGE" ? { image_url: item.url } : { video_url: item.url, media_type: "VIDEO" }),
-            };
-            return { ...(await client.post<{ id: string }>(`/${ig_account_id}/media`, fields)), type: item.type as string };
-          })
-        );
-        const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
-        if (rejected.length) {
-          const created = results
-            .filter((r): r is PromiseFulfilledResult<{ id: string; type: string }> => r.status === "fulfilled")
-            .map((r) => r.value.id);
-          return {
-            content: [{
-              type: "text",
-              text: `Failed to create ${rejected.length} carousel item container(s). ` +
-                (created.length ? `Already created: ${created.map((id) => `\`${id}\``).join(", ")}. ` : "") +
-                `Errors: ${rejected.map((r) => (r.reason as Error)?.message ?? String(r.reason)).join("; ")}`,
-            }],
-            isError: true,
-          };
-        }
-        const containers = (results as PromiseFulfilledResult<{ id: string; type: string }>[]).map((r) => r.value);
-
-        // Step 1b: Poll every item container (image and video) until it settles.
-        // Image containers are not ready the moment their id returns either;
-        // assembling the parent early fails with 9007/2207027 "Media ID is not available".
-        const statuses = await Promise.all(
-          containers.map((c) => client.pollContainerStatus(c.id, "instagram"))
-        );
-        const failed = containers
-          .map((c, i) => ({ ...c, status: statuses[i] }))
-          .filter((c) => c.status !== "FINISHED");
-        if (failed.length) {
-          return {
-            content: [{
-              type: "text",
-              text: `Item container(s) ${failed.map((c) => `\`${c.id}\` (${c.status})`).join(", ")} did not finish processing. Cannot assemble carousel until all items are FINISHED.`,
-            }],
-          };
-        }
-        const containerIds = containers.map((c) => c.id);
-
-        // Step 2: Create carousel container
-        const carouselFields: Record<string, unknown> = {
-          media_type: "CAROUSEL",
-          children: containerIds.join(","),
-        };
-        if (caption) carouselFields.caption = caption;
-
-        const carousel = await client.post<{ id: string }>(
-          `/${ig_account_id}/media`,
-          carouselFields
-        );
-
-        // Step 3: Publish (media_publish accepts only creation_id — always immediate)
-        const result = await client.post<{ id: string }>(
-          `/${ig_account_id}/media_publish`,
-          { creation_id: carousel.id }
-        );
+        const published = await publishInstagramCarousel(client, { ig_account_id, items, caption });
+        const itemContainerIds = published.container_ids.slice(0, items.length);
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+          return { content: [{ type: "text", text: JSON.stringify({ id: published.media_id }, null, 2) }] };
         }
 
         return {
@@ -555,13 +522,21 @@ post in your own queue and call this tool when it's time to publish.`,
               text: [
                 `Carousel published successfully (${items.length} items).`,
                 "",
-                `- **Media ID**: \`${result.id}\``,
-                `- **Item containers**: ${containerIds.map((id) => `\`${id}\``).join(", ")}`,
+                `- **Media ID**: \`${published.media_id}\``,
+                `- **Item containers**: ${itemContainerIds.map((id) => `\`${id}\``).join(", ")}`,
               ].join("\n"),
             },
           ],
         };
       } catch (error) {
+        if (error instanceof CarouselItemsNotReadyError) {
+          return {
+            content: [{
+              type: "text",
+              text: error.message,
+            }],
+          };
+        }
         return errorResult(error);
       }
     }

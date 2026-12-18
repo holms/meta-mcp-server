@@ -4,6 +4,7 @@ import { MetaApiClient } from "../services/api.js";
 import { errorResult, truncate, truncateField, formatNumber, formatDate, buildPaginationNote, ResponseFormatSchema } from "../services/utils.js";
 import { PAGE_FIELDS, POST_FIELDS } from "../constants.js";
 import { MetaPage, MetaPost, MetaPaginatedResponse } from "../types.js";
+import { publishFacebookPageStory } from "../publish.js";
 
 // Page access tokens stay in the client's cache; they never belong in tool output.
 function withoutPageToken({ access_token: _token, ...page }: MetaPage): Omit<MetaPage, "access_token"> {
@@ -2841,38 +2842,11 @@ Returns the story/post ID on success.`,
     },
     async ({ page_id, media_url, media_type, response_format }) => {
       try {
-        const pageToken = client.requirePageToken(page_id);
-        let mediaId: string;
-        let result: { id?: string; post_id?: string; success?: boolean };
-
-        if (media_type === "photo") {
-          // The photo_stories edge requires an unpublished Page photo first.
-          const upload = await client.post<{ id: string }>(
-            `/${page_id}/photos`,
-            { url: media_url, published: false },
-            pageToken
-          );
-          mediaId = upload.id;
-          result = await client.post(
-            `/${page_id}/photo_stories`,
-            { photo_id: upload.id },
-            pageToken
-          );
-        } else {
-          // Video stories run the resumable-upload protocol on video_stories.
-          const init = await client.post<{ video_id: string; upload_url: string }>(
-            `/${page_id}/video_stories`,
-            { upload_phase: "start" },
-            pageToken
-          );
-          await client.postUploadUrl(init.upload_url, media_url, pageToken);
-          mediaId = init.video_id;
-          result = await client.post(
-            `/${page_id}/video_stories`,
-            { upload_phase: "finish", video_id: init.video_id },
-            pageToken
-          );
-        }
+        const { media_id: mediaId, result } = await publishFacebookPageStory(client, {
+          page_id,
+          media_url,
+          media_type,
+        });
 
         if (response_format === "json") {
           return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
