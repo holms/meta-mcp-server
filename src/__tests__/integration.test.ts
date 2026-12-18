@@ -96,7 +96,7 @@ describe("MCP Server Integration", () => {
     const tools = (response as any).result?.tools;
     expect(tools).toBeDefined();
     expect(Array.isArray(tools)).toBe(true);
-    expect(tools.length).toBe(229);
+    expect(tools.length).toBe(230);
 
     // Verify key tools exist
     const names = tools.map((t: any) => t.name);
