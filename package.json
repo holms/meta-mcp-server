@@ -1,7 +1,7 @@
 {
   "name": "@holms/meta-mcp-server",
   "version": "3.1.0",
-  "description": "The most comprehensive MCP server for Meta Business Suite — 209 tools across Facebook Pages, Instagram, Threads, Ads Manager, Commerce, Conversions API, and more",
+  "description": "The most comprehensive MCP server for Meta Business Suite — 247 tools across Facebook Pages, Instagram, Threads, Ads Manager, Commerce, Conversions API, and more",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
