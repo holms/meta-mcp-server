@@ -3848,4 +3848,313 @@ Returns: Number of events received.`,
       }
     }
   );
+
+  // ─── Update Ad Creative ──────────────────────────────────────────────────
+  server.registerTool(
+    "meta_update_ad_creative",
+    {
+      title: "Update Ad Creative",
+      description: `Updates metadata on an existing ad creative. Cannot edit the creative's visible content.
+
+Args:
+  - creative_id (string): Creative ID
+  - name (string, optional): New creative name
+  - status (string, optional): ACTIVE, PAUSED, ARCHIVED, or DELETED
+  - adlabels (array, optional): Label specs, each {"id":"..."} or {"name":"..."} — replaces all existing labels
+
+At least one of name, status, or adlabels is required.`,
+      inputSchema: z
+        .object({
+          creative_id: z.string(),
+          name: z.string().min(1).optional(),
+          status: z.enum(["ACTIVE", "PAUSED", "ARCHIVED", "DELETED"]).optional(),
+          adlabels: z
+            .array(z.object({ id: z.string().optional(), name: z.string().optional() }).strict())
+            .optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ creative_id, name, status, adlabels, response_format }) => {
+      try {
+        if (!name && !status && !adlabels) {
+          return { content: [{ type: "text", text: "Error: provide at least one of name, status, or adlabels." }], isError: true };
+        }
+        const fields: Record<string, unknown> = {};
+        if (name) fields.name = name;
+        if (status) fields.status = status;
+        if (adlabels) fields.adlabels = adlabels;
+
+        await client.post(`/${creative_id}`, fields);
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify({ success: true, id: creative_id }, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Ad creative \`${creative_id}\` updated.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Delete Ad Creative ──────────────────────────────────────────────────
+  server.registerTool(
+    "meta_delete_ad_creative",
+    {
+      title: "Delete Ad Creative",
+      description: `Deletes an ad creative. Fails if any non-archived/non-deleted ad still uses it — archive or delete those ads first (meta_update_ad status=ARCHIVED).
+
+Args:
+  - creative_id (string): Creative ID to delete`,
+      inputSchema: z
+        .object({ creative_id: z.string() })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ creative_id }) => {
+      try {
+        const ads = await client.get<MetaPaginatedResponse<Ad>>(`/${creative_id}/ads`, {
+          fields: "id,name,effective_status",
+          limit: 100,
+        });
+        const inUse = (ads.data ?? []).filter(
+          (ad) => !["ARCHIVED", "DELETED"].includes(ad.effective_status ?? "")
+        );
+        if (inUse.length) {
+          const ids = inUse.map((ad) => `\`${ad.id}\` (${ad.name ?? "unnamed"})`).join(", ");
+          return {
+            content: [{
+              type: "text",
+              text: `Cannot delete creative \`${creative_id}\`: still used by ${inUse.length} active/paused ad(s): ${ids}. Archive or delete them first.`,
+            }],
+            isError: true,
+          };
+        }
+
+        const result = await client.delete<{ success: boolean }>(`/${creative_id}`);
+        return {
+          content: [{
+            type: "text",
+            text: result.success ? `Ad creative \`${creative_id}\` deleted.` : `Failed to delete creative \`${creative_id}\`.`,
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Boost Instagram Post ────────────────────────────────────────────────
+  server.registerTool(
+    "meta_boost_instagram_post",
+    {
+      title: "Boost Instagram Post",
+      description: `Creates a paused ad campaign promoting an existing Instagram media (photo, video, reel, carousel) as a boost. Creates campaign → ad set → ad with a creative built from source_instagram_media_id. Everything stays PAUSED — activate later with meta_update_campaign/meta_update_adset/meta_update_ad status=ACTIVE.
+
+Args:
+  - ad_account_id (string): Ad account ID (e.g., act_123456)
+  - ig_media_id (string): Instagram media ID to boost (from meta_get_instagram_media / media list)
+  - instagram_account_id (string, optional): IG professional account ID; resolved from the media owner when omitted
+  - page_id (string, optional): Facebook Page ID for the ad identity; resolved via the ad account's promote_pages when omitted
+  - daily_budget (number, optional): Daily budget in cents (default 500)
+  - duration_days (number, optional): Days to run, 1–365 (default 6)
+  - objective (string, optional): OUTCOME_ENGAGEMENT (default), OUTCOME_AWARENESS, OUTCOME_TRAFFIC, OUTCOME_LEADS, OUTCOME_SALES
+  - targeting (string, optional): JSON targeting spec; defaults to Advantage+ audience
+  - promoted_object (string, optional): JSON promoted_object for non-engagement objectives (e.g. {"page_id":"..."})
+  - call_to_action (string, optional): JSON call_to_action for the creative, e.g. {"type":"LEARN_MORE","value":{"link":"https://..."}}
+  - campaign_name / adset_name / ad_name (string, optional): Override generated names
+  - dsa_beneficiary / dsa_payor (string, optional): EU DSA fields passed to the ad set when provided`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          ig_media_id: z.string(),
+          instagram_account_id: z.string().optional(),
+          page_id: z.string().optional(),
+          daily_budget: z.number().int().positive().default(500),
+          duration_days: z.number().int().min(1).max(365).default(6),
+          objective: z.enum(["OUTCOME_ENGAGEMENT", "OUTCOME_AWARENESS", "OUTCOME_TRAFFIC", "OUTCOME_LEADS", "OUTCOME_SALES"]).default("OUTCOME_ENGAGEMENT"),
+          targeting: z.string().optional().describe("JSON targeting spec"),
+          promoted_object: z.string().optional().describe("JSON promoted_object"),
+          call_to_action: z.string().optional().describe("JSON call_to_action"),
+          campaign_name: z.string().optional(),
+          adset_name: z.string().optional(),
+          ad_name: z.string().optional(),
+          dsa_beneficiary: z.string().optional(),
+          dsa_payor: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ ad_account_id, ig_media_id, instagram_account_id, page_id, daily_budget, duration_days, objective, targeting, promoted_object, call_to_action, campaign_name, adset_name, ad_name, dsa_beneficiary, dsa_payor, response_format }) => {
+      try {
+        let igUserId = instagram_account_id;
+        let mediaLabel = ig_media_id;
+        if (!igUserId) {
+          const media = await client.get<{ owner?: { id?: string }; username?: string }>(`/${ig_media_id}`, {
+            fields: "owner,username",
+          });
+          igUserId = media.owner?.id;
+          if (media.username) mediaLabel = `@${media.username} ${ig_media_id}`;
+          if (!igUserId) {
+            return {
+              content: [{ type: "text", text: `Could not resolve the Instagram account that owns media \`${ig_media_id}\`. Pass instagram_account_id explicitly.` }],
+              isError: true,
+            };
+          }
+        }
+
+        let resolvedPageId = page_id;
+        if (!resolvedPageId) {
+          const pages = await client.get<MetaPaginatedResponse<{ id: string; name?: string; instagram_business_account?: { id?: string } }>>(
+            `/${ad_account_id}/promote_pages`,
+            { fields: "id,name,instagram_business_account", limit: 100 }
+          );
+          const match = (pages.data ?? []).find((p) => p.instagram_business_account?.id === igUserId);
+          resolvedPageId = match?.id;
+          if (!resolvedPageId) {
+            return {
+              content: [{ type: "text", text: `Could not find a promotable Facebook Page linked to IG account \`${igUserId}\` on ad account \`${ad_account_id}\`. Pass page_id explicitly (see meta_list_pages).` }],
+              isError: true,
+            };
+          }
+        }
+
+        const creativeFields: Record<string, unknown> = {
+          name: `Boost ${mediaLabel}`,
+          object_id: resolvedPageId,
+          source_instagram_media_id: ig_media_id,
+          instagram_user_id: igUserId,
+        };
+        if (call_to_action) creativeFields.call_to_action = JSON.parse(call_to_action);
+        const creative = await client.post<{ id: string }>(`/${ad_account_id}/adcreatives`, creativeFields);
+
+        const campaign = await client.post<{ id: string }>(`/${ad_account_id}/campaigns`, {
+          name: campaign_name ?? `Boost: ${mediaLabel}`,
+          objective,
+          status: "PAUSED",
+          special_ad_categories: [],
+        });
+
+        const now = new Date();
+        const end = new Date(now.getTime() + duration_days * 86400000);
+        const adsetFields: Record<string, unknown> = {
+          name: adset_name ?? `Boost ad set ${mediaLabel}`,
+          campaign_id: campaign.id,
+          daily_budget,
+          billing_event: "IMPRESSIONS",
+          optimization_goal: "REACH",
+          targeting: targeting ? JSON.parse(targeting) : { targeting_automation: { advantage_audience: 1 } },
+          start_time: now.toISOString(),
+          end_time: end.toISOString(),
+          status: "PAUSED",
+        };
+        if (promoted_object) adsetFields.promoted_object = JSON.parse(promoted_object);
+        if (dsa_beneficiary) adsetFields.dsa_beneficiary = dsa_beneficiary;
+        if (dsa_payor) adsetFields.dsa_payor = dsa_payor;
+        const adset = await client.post<{ id: string }>(`/${ad_account_id}/adsets`, adsetFields);
+
+        const ad = await client.post<{ id: string }>(`/${ad_account_id}/ads`, {
+          name: ad_name ?? `Boost ad ${mediaLabel}`,
+          adset_id: adset.id,
+          creative: { creative_id: creative.id },
+          status: "PAUSED",
+        });
+
+        const result = {
+          campaign_id: campaign.id,
+          adset_id: adset.id,
+          ad_id: ad.id,
+          creative_id: creative.id,
+          page_id: resolvedPageId,
+          instagram_account_id: igUserId,
+          status: "PAUSED",
+        };
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return {
+          content: [{
+            type: "text",
+            text: [
+              `# Instagram Boost Created (all PAUSED)`,
+              "",
+              `- **Campaign**: \`${campaign.id}\``,
+              `- **Ad Set**: \`${adset.id}\``,
+              `- **Ad**: \`${ad.id}\``,
+              `- **Creative**: \`${creative.id}\``,
+              `- **Page**: \`${resolvedPageId}\` | **IG account**: \`${igUserId}\``,
+              `- **Budget**: ${daily_budget} cents/day for ${duration_days} day(s)`,
+              "",
+              "Activate when ready: meta_update_campaign + meta_update_adset + meta_update_ad with status=ACTIVE.",
+            ].join("\n"),
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Get Ad Errors ───────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_ad_errors",
+    {
+      title: "Get Ad Errors",
+      description: `Fetches delivery-blocking issues_info for campaigns, ad sets, or ads. Only hard-stop problems are returned — not performance or pacing notes.
+
+Args:
+  - entity_ids (string[]): Campaign, ad set, or ad IDs (numeric, 1–25)
+  - ad_account_id (string, optional): If given, fetches errors for all child ads/ad sets under it instead`,
+      inputSchema: z
+        .object({
+          entity_ids: z.array(z.string()).min(1).max(25).optional(),
+          ad_account_id: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ entity_ids, ad_account_id, response_format }) => {
+      try {
+        type IssueInfo = { error_code?: number; error_summary?: string; error_message?: string; error_type?: string; error_user_title?: string; error_user_msg?: string };
+        type EntityWithIssues = { id: string; name?: string; effective_status?: string; issues_info?: IssueInfo[] };
+
+        let entities: EntityWithIssues[] = [];
+        if (ad_account_id) {
+          const [ads, adsets] = await Promise.all([
+            client.get<MetaPaginatedResponse<EntityWithIssues>>(`/${ad_account_id}/ads`, { fields: "id,name,effective_status,issues_info", limit: 100 }),
+            client.get<MetaPaginatedResponse<EntityWithIssues>>(`/${ad_account_id}/adsets`, { fields: "id,name,effective_status,issues_info", limit: 100 }),
+          ]);
+          entities = [...(ads.data ?? []), ...(adsets.data ?? [])];
+        } else if (entity_ids?.length) {
+          entities = await Promise.all(
+            entity_ids.map((id) => client.get<EntityWithIssues>(`/${id}`, { fields: "id,name,effective_status,issues_info" }))
+          );
+        } else {
+          return { content: [{ type: "text", text: "Error: provide entity_ids or ad_account_id." }], isError: true };
+        }
+
+        const withIssues = entities.filter((e) => e.issues_info?.length);
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify({ checked: entities.length, with_issues: withIssues.length, entities: withIssues }, null, 2) }] };
+        }
+        if (!withIssues.length) {
+          return { content: [{ type: "text", text: `Checked ${entities.length} entities — no delivery-blocking issues.` }] };
+        }
+        const lines = [`# Ad Errors (${withIssues.length} of ${entities.length} entities)`, ""];
+        for (const e of withIssues) {
+          lines.push(`## \`${e.id}\` — ${e.name ?? "unnamed"} (${e.effective_status ?? "?"})`);
+          for (const issue of e.issues_info ?? []) {
+            lines.push(`- **${issue.error_user_title ?? issue.error_type ?? "Error"}** (code ${issue.error_code ?? "?"}): ${issue.error_user_msg ?? issue.error_summary ?? issue.error_message ?? ""}`);
+          }
+          lines.push("");
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "ad errors") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }
