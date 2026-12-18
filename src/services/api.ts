@@ -230,6 +230,28 @@ export class MetaApiClient {
     return scrubPaging(response.data) as T;
   }
 
+  // Multipart POST for chunked binary uploads (e.g. ad video transfer phase).
+  // `fileField` carries the binary payload as a Blob; other fields are text.
+  async postMultipart<T>(
+    path: string,
+    fields: Record<string, string>,
+    fileField: string,
+    fileName: string,
+    data: Buffer
+  ): Promise<T> {
+    this.requireUserToken();
+    const form = new FormData();
+    form.append("access_token", this.userToken);
+    for (const [key, value] of Object.entries(fields)) {
+      form.append(key, value);
+    }
+    form.append(fileField, new Blob([data]), fileName);
+    const response = await this.withRateLimitRetry(`POST ${path} (multipart)`, () =>
+      axios.post(`${GRAPH_API_BASE}${path}`, form, { timeout: 300000 })
+    );
+    return scrubPaging(response.data) as T;
+  }
+
   async delete<T>(
     path: string,
     token?: string,

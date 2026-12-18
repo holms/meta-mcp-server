@@ -2629,6 +2629,167 @@ Args:
     }
   );
 
+  // ─── Chunked Video Upload (Resumable) ────────────────────────────────────
+  server.registerTool(
+    "meta_start_video_upload",
+    {
+      title: "Start Chunked Video Upload",
+      description: `Starts a chunked upload session for a large video file (step 1 of 3).
+
+For videos uploaded from a local file in chunks — use when the file is too large for meta_upload_ad_video's file_url flow, or when uploading bytes directly.
+
+Args:
+  - ad_account_id (string): Ad account ID
+  - file_size (number): Total file size in bytes
+
+Returns video_id, upload_session_id, and the first chunk's byte range (start_offset/end_offset).`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          file_size: z.number().int().positive().describe("Total file size in bytes"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ ad_account_id, file_size, response_format }) => {
+      try {
+        const result = await client.post<{
+          video_id: string;
+          upload_session_id: string;
+          start_offset: string;
+          end_offset: string;
+        }>(`/${ad_account_id}/advideos`, {
+          upload_phase: "start",
+          file_size,
+        });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return {
+          content: [{
+            type: "text",
+            text:
+              `Upload session started.\n\n` +
+              `- **Video ID**: \`${result.video_id}\`\n` +
+              `- **Session ID**: \`${result.upload_session_id}\`\n` +
+              `- **First chunk**: bytes ${result.start_offset}–${result.end_offset}\n\n` +
+              `Next: meta_upload_video_chunk with these IDs until start_offset reaches file_size, then meta_finish_video_upload.`,
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_upload_video_chunk",
+    {
+      title: "Upload Video Chunk",
+      description: `Uploads one chunk of a video file (step 2 of 3, repeat until done).
+
+Args:
+  - ad_account_id (string): Ad account ID
+  - upload_session_id (string): From meta_start_video_upload
+  - start_offset (number): Byte offset where this chunk starts (from previous response)
+  - chunk_base64 (string): The chunk bytes, base64-encoded
+
+Returns the next chunk's start_offset/end_offset. When start_offset >= file_size, call meta_finish_video_upload.`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          upload_session_id: z.string(),
+          start_offset: z.number().int().min(0),
+          chunk_base64: z.string().min(1).describe("Chunk bytes, base64-encoded"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ ad_account_id, upload_session_id, start_offset, chunk_base64, response_format }) => {
+      try {
+        const chunk = Buffer.from(chunk_base64, "base64");
+        if (!chunk.length) {
+          return { content: [{ type: "text", text: "Error: chunk_base64 decoded to 0 bytes." }], isError: true };
+        }
+        const result = await client.postMultipart<{
+          start_offset?: string;
+          end_offset?: string;
+          video_id?: string;
+        }>(
+          `/${ad_account_id}/advideos`,
+          {
+            upload_phase: "transfer",
+            upload_session_id,
+            start_offset: String(start_offset),
+          },
+          "video_file_chunk",
+          "chunk.bin",
+          chunk
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        const next = result.start_offset ?? "?";
+        const end = result.end_offset ?? "?";
+        return {
+          content: [{
+            type: "text",
+            text: `Chunk uploaded.\n\n- **Next chunk**: bytes ${next}–${end}\n- When start_offset reaches the file size, call meta_finish_video_upload.`,
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_finish_video_upload",
+    {
+      title: "Finish Video Upload",
+      description: `Completes a chunked video upload (step 3 of 3).
+
+Args:
+  - ad_account_id (string): Ad account ID
+  - video_id (string): From meta_start_video_upload
+  - upload_session_id (string, optional): Session ID if required
+  - title / description (string, optional): Video metadata
+
+Returns the created video object. Video processing continues asynchronously — check status via meta_list_ad_videos.`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          video_id: z.string(),
+          upload_session_id: z.string().optional(),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ ad_account_id, video_id, upload_session_id, title, description, response_format }) => {
+      try {
+        const fields: Record<string, unknown> = {
+          upload_phase: "finish",
+          video_id,
+        };
+        if (upload_session_id) fields.upload_session_id = upload_session_id;
+        if (title) fields.title = title;
+        if (description) fields.description = description;
+        const result = await client.post<Record<string, unknown>>(`/${ad_account_id}/advideos`, fields);
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Video upload finished.\n\n- **Video ID**: \`${result.id ?? video_id}\`` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
   // ─── Get Ad Account Activity Log ───────────────────────────────────────
   server.registerTool(
     "meta_get_ad_account_activity",
