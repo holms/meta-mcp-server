@@ -53,7 +53,49 @@ export class MetaUserError extends Error {
   }
 }
 
+// Documented Meta throttling codes. Rate-limit responses are rejected before
+// the request is processed, so nothing was applied and retrying is safe for
+// reads and writes alike.
+const META_RATE_LIMIT_CODES = new Set([4, 17, 32, 613]);
+
+function extractMetaErrorDetails(error: unknown): { code?: number; error_subcode?: number } | null {
+  if (!error || typeof error !== "object") return null;
+  const record = error as Record<string, unknown>;
+  const candidates: unknown[] = [record];
+  if (record.response && typeof record.response === "object") {
+    candidates.push((record.response as Record<string, unknown>).data);
+  }
+  if (record.data && typeof record.data === "object") {
+    candidates.push(record.data);
+  }
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const metaError = (candidate as Record<string, unknown>).error;
+    if (!metaError || typeof metaError !== "object") continue;
+    const { code, error_subcode } = metaError as Record<string, unknown>;
+    if (typeof code === "number") {
+      return {
+        code,
+        error_subcode: typeof error_subcode === "number" ? error_subcode : undefined,
+      };
+    }
+  }
+  return null;
+}
+
+export function isMetaRateLimitError(error: unknown): boolean {
+  const metaError = extractMetaErrorDetails(error);
+  if (!metaError || metaError.code === undefined) return false;
+  if (metaError.code === 80004 && metaError.error_subcode === 2446079) return true;
+  return META_RATE_LIMIT_CODES.has(metaError.code);
+}
+
 export class MetaApiClient {
+  // Kept short on purpose: Meta throttling limits take minutes to hours to
+  // clear, so long in-call waits only risk MCP client timeouts. Worst case is
+  // ~17s of backoff plus request time.
+  private static readonly RATE_LIMIT_RETRY_BACKOFF_MS = [2_000, 5_000, 10_000] as const;
+
   private readonly userToken: string;
   private readonly threadsToken: string | undefined;
   private readonly pageTokenCache = new Map<string, string>();
@@ -76,10 +118,12 @@ export class MetaApiClient {
 
   async get<T>(path: string, params: Record<string, unknown> = {}): Promise<T> {
     this.requireUserToken();
-    const response = await axios.get(`${GRAPH_API_BASE}${path}`, {
-      params: { access_token: this.userToken, ...params },
-      timeout: 30000,
-    });
+    const response = await this.withRateLimitRetry(`GET ${path}`, () =>
+      axios.get(`${GRAPH_API_BASE}${path}`, {
+        params: { access_token: this.userToken, ...params },
+        timeout: 30000,
+      })
+    );
     return scrubPaging(response.data) as T;
   }
 
@@ -88,10 +132,13 @@ export class MetaApiClient {
     token: string,
     params: Record<string, unknown> = {}
   ): Promise<T> {
-    const request = (accessToken: string) => axios.get(`${GRAPH_API_BASE}${path}`, {
-      params: { ...params, access_token: accessToken },
-      timeout: 30000,
-    });
+    const request = (accessToken: string) =>
+      this.withRateLimitRetry(`GET ${path}`, () =>
+        axios.get(`${GRAPH_API_BASE}${path}`, {
+          params: { ...params, access_token: accessToken },
+          timeout: 30000,
+        })
+      );
     try {
       return scrubPaging((await request(token)).data) as T;
     } catch (error) {
@@ -154,10 +201,12 @@ export class MetaApiClient {
         );
       }
     }
-    const response = await axios.post(`${GRAPH_API_BASE}${path}`, body, {
-      timeout: 30000,
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
+    const response = await this.withRateLimitRetry(`POST ${path}`, () =>
+      axios.post(`${GRAPH_API_BASE}${path}`, body, {
+        timeout: 30000,
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      })
+    );
     return scrubPaging(response.data) as T;
   }
 
@@ -169,13 +218,15 @@ export class MetaApiClient {
     fileUrl: string,
     token: string
   ): Promise<T> {
-    const response = await axios.post(uploadUrl, null, {
-      timeout: 120000,
-      headers: {
-        Authorization: `OAuth ${token}`,
-        file_url: fileUrl,
-      },
-    });
+    const response = await this.withRateLimitRetry("POST upload-url", () =>
+      axios.post(uploadUrl, null, {
+        timeout: 120000,
+        headers: {
+          Authorization: `OAuth ${token}`,
+          file_url: fileUrl,
+        },
+      })
+    );
     return scrubPaging(response.data) as T;
   }
 
@@ -185,10 +236,12 @@ export class MetaApiClient {
     params: Record<string, unknown> = {}
   ): Promise<T> {
     this.requireUserToken();
-    const response = await axios.delete(`${GRAPH_API_BASE}${path}`, {
-      params: { access_token: token ?? this.userToken, ...params },
-      timeout: 30000,
-    });
+    const response = await this.withRateLimitRetry(`DELETE ${path}`, () =>
+      axios.delete(`${GRAPH_API_BASE}${path}`, {
+        params: { access_token: token ?? this.userToken, ...params },
+        timeout: 30000,
+      })
+    );
     return scrubPaging(response.data) as T;
   }
 
@@ -214,6 +267,37 @@ export class MetaApiClient {
 
   getUserToken(): string {
     return this.userToken;
+  }
+
+  private getRateLimitRetries(): number {
+    const parsed = Number.parseInt(process.env.META_RATE_LIMIT_RETRIES ?? "", 10);
+    const retries = Number.isFinite(parsed)
+      ? parsed
+      : MetaApiClient.RATE_LIMIT_RETRY_BACKOFF_MS.length;
+    return Math.min(Math.max(retries, 0), MetaApiClient.RATE_LIMIT_RETRY_BACKOFF_MS.length);
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  // Retries only documented Meta throttling responses (rejected before the
+  // request runs, so writes are safe to retry). Any other error propagates
+  // immediately.
+  private async withRateLimitRetry<T>(label: string, fn: () => Promise<T>): Promise<T> {
+    const maxRetries = this.getRateLimitRetries();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await fn();
+      } catch (error) {
+        if (attempt >= maxRetries || !isMetaRateLimitError(error)) throw error;
+        const backoffMs = MetaApiClient.RATE_LIMIT_RETRY_BACKOFF_MS[attempt];
+        console.error(
+          `[meta-api] Meta rate-limit for ${label}; retrying in ${backoffMs / 1000}s (${attempt + 1}/${maxRetries})`
+        );
+        await this.sleep(backoffMs);
+      }
+    }
   }
 
   getPageTokenCount(): number {
@@ -246,10 +330,12 @@ export class MetaApiClient {
 
   async threadsGet<T>(path: string, params: Record<string, unknown> = {}): Promise<T> {
     const token = this.requireThreadsToken();
-    const response = await axios.get(`${THREADS_API_BASE}${path}`, {
-      params: { access_token: token, ...params },
-      timeout: 30000,
-    });
+    const response = await this.withRateLimitRetry(`GET ${path}`, () =>
+      axios.get(`${THREADS_API_BASE}${path}`, {
+        params: { access_token: token, ...params },
+        timeout: 30000,
+      })
+    );
     return scrubPaging(response.data) as T;
   }
 
@@ -265,19 +351,23 @@ export class MetaApiClient {
         );
       }
     }
-    const response = await axios.post(`${THREADS_API_BASE}${path}`, body, {
-      timeout: 30000,
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    });
+    const response = await this.withRateLimitRetry(`POST ${path}`, () =>
+      axios.post(`${THREADS_API_BASE}${path}`, body, {
+        timeout: 30000,
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      })
+    );
     return scrubPaging(response.data) as T;
   }
 
   async threadsDelete<T>(path: string): Promise<T> {
     const token = this.requireThreadsToken();
-    const response = await axios.delete(`${THREADS_API_BASE}${path}`, {
-      params: { access_token: token },
-      timeout: 30000,
-    });
+    const response = await this.withRateLimitRetry(`DELETE ${path}`, () =>
+      axios.delete(`${THREADS_API_BASE}${path}`, {
+        params: { access_token: token },
+        timeout: 30000,
+      })
+    );
     return scrubPaging(response.data) as T;
   }
 

@@ -1,6 +1,7 @@
 import { AxiosError } from "axios";
 import { z } from "zod";
 import { CHARACTER_LIMIT } from "../constants.js";
+import { isMetaRateLimitError } from "./api.js";
 import { reportToolError } from "./tool-errors.js";
 
 // Shared Zod schema for response_format parameter — used by all tools
@@ -46,6 +47,13 @@ export function handleApiError(error: unknown): string {
           return (
             `Error: Missing permission (${code}${subcode ? `/${subcode}` : ""}): ${msg}\n\n` +
             `Grant the required permission at https://developers.facebook.com/tools/explorer/ and regenerate your token.`
+          );
+        }
+        if (isMetaRateLimitError(error)) {
+          return (
+            `Error: Meta rate limit reached (${code}${subcode ? `/${subcode}` : ""}): ${msg}\n\n` +
+            `Meta's throttling limits typically take minutes to an hour to clear. ` +
+            `Wait and retry the request later.`
           );
         }
 
