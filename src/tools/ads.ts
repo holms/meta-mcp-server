@@ -4229,4 +4229,127 @@ Args:
       }
     }
   );
+
+  // ─── Budget Schedules (dayparting) ────────────────────────────────────────
+  const BUDGET_SCHEDULE_FIELDS = "id,budget_value,budget_value_type,time_start,time_end,recurrence_type,status";
+
+  server.registerTool(
+    "meta_list_budget_schedules",
+    {
+      title: "List Budget Schedules",
+      description: `Lists budget schedules (dayparting rules) on a campaign. Schedules temporarily override the campaign budget during a time window — e.g. raise spend at peak hours.
+
+Args:
+  - campaign_id (string): Campaign ID`,
+      inputSchema: z
+        .object({
+          campaign_id: z.string(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ campaign_id, response_format }) => {
+      try {
+        const data = await client.get<MetaPaginatedResponse<Record<string, unknown>>>(
+          `/${campaign_id}/budget_schedules`,
+          { fields: BUDGET_SCHEDULE_FIELDS }
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: `No budget schedules on campaign \`${campaign_id}\`.` }] };
+        }
+        const lines = [`# Budget Schedules (${data.data.length})`, ""];
+        for (const s of data.data) {
+          const start = s.time_start ? formatDate(String(s.time_start)) : "?";
+          const end = s.time_end ? formatDate(String(s.time_end)) : "?";
+          lines.push(`- \`${s.id}\` — ${start} → ${end}: ${s.budget_value} (${s.budget_value_type}), ${s.recurrence_type ?? "?"}, ${s.status ?? "?"}`);
+        }
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_create_budget_schedule",
+    {
+      title: "Create Budget Schedule",
+      description: `Creates a budget schedule (daypart) on a campaign, temporarily overriding its budget during a time window.
+
+Args:
+  - campaign_id (string): Campaign ID
+  - time_start (number): Window start, Unix timestamp in seconds
+  - time_end (number): Window end, Unix timestamp in seconds (must be after time_start)
+  - budget_value (number): ABSOLUTE → amount in cents (e.g. 5000 = $50.00); MULTIPLIER → factor × 100 (e.g. 150 = 1.5×)
+  - budget_value_type (string): "ABSOLUTE" or "MULTIPLIER"`,
+      inputSchema: z
+        .object({
+          campaign_id: z.string(),
+          time_start: z.number().int().describe("Window start, Unix seconds"),
+          time_end: z.number().int().describe("Window end, Unix seconds"),
+          budget_value: z.number().int(),
+          budget_value_type: z.enum(["ABSOLUTE", "MULTIPLIER"]),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ campaign_id, time_start, time_end, budget_value, budget_value_type, response_format }) => {
+      try {
+        if (time_end <= time_start) {
+          return { content: [{ type: "text", text: "Error: time_end must be after time_start." }], isError: true };
+        }
+        const result = await client.post<Record<string, unknown>>(`/${campaign_id}/budget_schedules`, {
+          time_start,
+          time_end,
+          budget_value,
+          budget_value_type,
+        });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Budget schedule \`${result.id ?? "?"}\` created on campaign \`${campaign_id}\`.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_delete_budget_schedule",
+    {
+      title: "Delete Budget Schedule",
+      description: `Deletes a campaign budget schedule.
+
+Args:
+  - budget_schedule_id (string): Budget schedule ID`,
+      inputSchema: z
+        .object({
+          budget_schedule_id: z.string(),
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ budget_schedule_id }) => {
+      try {
+        const result = await client.delete<{ success: boolean }>(`/${budget_schedule_id}`);
+        return {
+          content: [
+            {
+              type: "text",
+              text: result.success
+                ? `Budget schedule \`${budget_schedule_id}\` deleted.`
+                : `Failed to delete budget schedule \`${budget_schedule_id}\`.`,
+            },
+          ],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }
