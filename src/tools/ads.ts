@@ -2780,7 +2780,7 @@ Args:
         const recs = (data.recommendations?.data ?? []).flatMap((g) => g.recommendations ?? []);
 
         if (response_format === "json") {
-          return jsonDataResult({ opportunity_score: data.opportunity_score ?? null, recommendations: recs });
+          return { content: [{ type: "text", text: JSON.stringify({ opportunity_score: data.opportunity_score ?? null, recommendations: recs }, null, 2) }] };
         }
 
         const lines = [
