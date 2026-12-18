@@ -99,15 +99,16 @@ describe("remaining documented contracts", () => {
   it.each(["top_media", "recent_media"])("restricts hashtag %s fields without changing lookup", async edge => {
     get.mockResolvedValueOnce({ data: [{ id: "h" }] }).mockResolvedValueOnce({ data: [] });
     await call("meta_search_instagram_hashtag", { ig_account_id: "ig", hashtag: "test", edge });
-    expect(get.mock.calls[0]).toEqual(["/ig_hashtag_search", { user_id: "ig", q: "test" }]);
+    expect(get.mock.calls[0]).toEqual(["/ig_hashtag_search", { user_id: "ig", q: "test", fields: "id,name" }]);
     expect(get.mock.calls[1][1].fields).not.toContain("media_product_type");
     expect(get.mock.calls[1][1].fields).not.toContain("thumbnail_url");
   });
   it("does not request unsupported parent fields for carousel children", async () => {
     await call("meta_get_instagram_media_children", { media_id: "m" });
     const fields = get.mock.calls[0][1].fields.split(",");
-    for (const name of ["permalink", "caption", "like_count", "comments_count"]) expect(fields).not.toContain(name);
+    for (const name of ["caption", "like_count", "comments_count"]) expect(fields).not.toContain(name);
     expect(fields).toContain("media_url");
+    expect(fields).toContain("permalink");
   });
   it.each(["page_fans_city", "page_fans_country", "page_fans_gender_age", "page_fans_locale"])("explains retirement of %s without a doomed API call", async metric => {
     const result = await call("meta_get_page_fan_demographics", { page_id: "p", metric });
@@ -118,7 +119,7 @@ describe("remaining documented contracts", () => {
   it("reads Messenger profile envelope and renders greeting and nested ice breakers", async () => {
     getWithToken.mockResolvedValue({ data: [{ greeting: [{ locale: "default", text: "Hello" }], ice_breakers: [{ locale: "default", call_to_actions: [{ question: "Hours?", payload: "HOURS" }] }] }] });
     const result = await call("meta_get_page_automated_responses", { page_id: "p" });
-    expect(getWithToken).toHaveBeenCalledWith("/p/messenger_profile", "page-token", { fields: "greeting,ice_breakers" });
+    expect(getWithToken).toHaveBeenCalledWith("/me/messenger_profile", "page-token", { fields: "greeting,ice_breakers,get_started,persistent_menu,whitelisted_domains,account_linking_url,commands" });
     expect(result.content[0].text).toContain("Hello");
     expect(result.content[0].text).toContain("Hours?");
     expect(result.content[0].text).not.toContain("undefined");

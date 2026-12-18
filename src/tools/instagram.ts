@@ -10,6 +10,9 @@ import {
   MetaPaginatedResponse,
 } from "../types.js";
 
+const IG_MEDIA_CHILD_FIELDS = "id,media_type,media_url,permalink,thumbnail_url,timestamp,username";
+const IG_HASHTAG_MEDIA_FIELDS = "id,media_type,media_url,permalink,caption,like_count,comments_count,timestamp";
+
 export function registerInstagramTools(server: McpServer, client: MetaApiClient): void {
   // ─── List Instagram Accounts ──────────────────────────────────────────────
   server.registerTool(
@@ -344,7 +347,7 @@ Args:
   - media_url (string): Public URL of the image or video
   - media_type (string): 'IMAGE' or 'VIDEO'
 
-Returns: Media ID of the published story.`,
+Returns: Media ID of the published story. Both image and video containers are polled until Meta reports FINISHED before publishing. If publication fails after container creation, the error includes its container ID so the same container can be reconciled and resumed.`,
       inputSchema: z
         .object({
           ig_account_id: z.string(),
@@ -361,6 +364,8 @@ Returns: Media ID of the published story.`,
       },
     },
     async ({ ig_account_id, media_url, media_type, response_format }) => {
+      let containerId: string | undefined;
+      let containerStatus: string | undefined;
       try {
         const containerFields: Record<string, unknown> = {
           media_type: "STORIES",
@@ -371,18 +376,23 @@ Returns: Media ID of the published story.`,
           `/${ig_account_id}/media`,
           containerFields
         );
+        containerId = container.id;
 
-        // Video stories need processing time
-        if (media_type === "VIDEO") {
-          const statusCode = await client.pollContainerStatus(container.id, "instagram");
-          if (statusCode !== "FINISHED") {
-            return {
-              content: [{
-                type: "text",
-                text: `Container created (\`${container.id}\`) but video processing status: ${statusCode}.\n\nUse \`meta_publish_instagram_container\` to publish when ready.`,
-              }],
-            };
-          }
+        // Meta can take time to prepare image Story containers too. Never call
+        // media_publish until the same container is explicitly FINISHED.
+        containerStatus = await client.pollContainerStatus(container.id, "instagram");
+        if (containerStatus !== "FINISHED") {
+          const detail = {
+            error: "Instagram Story container is not ready to publish.",
+            container_id: container.id,
+            container_status: containerStatus,
+            next_step: "Reconcile active Instagram Stories first. If it was not published, check this same container and resume it only when FINISHED.",
+          };
+          return {
+            isError: true,
+            content: [{ type: "text" as const, text: response_format === "json" ? JSON.stringify(detail, null, 2)
+              : `${detail.error}\n\n- **Container ID**: \`${detail.container_id}\`\n- **Status**: ${detail.container_status}\n\n${detail.next_step}` }],
+          };
         }
 
         const result = await client.post<{ id: string }>(`/${ig_account_id}/media_publish`, {
@@ -402,7 +412,20 @@ Returns: Media ID of the published story.`,
           ],
         };
       } catch (error) {
-        return errorResult(error);
+        const failure = errorResult(error);
+        if (!containerId) return failure;
+        const message = failure.content[0]?.text ?? "Instagram Story publication failed.";
+        const detail = {
+          error: message,
+          container_id: containerId,
+          ...(containerStatus ? { container_status: containerStatus } : {}),
+          next_step: "Do not create a new container or retry blindly. Reconcile active Instagram Stories, then check this same container and resume it only when FINISHED.",
+        };
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: response_format === "json" ? JSON.stringify(detail, null, 2)
+            : `${message}\n\n- **Container ID**: \`${containerId}\`${containerStatus ? `\n- **Container status**: ${containerStatus}` : ""}\n\n${detail.next_step}` }],
+        };
       }
     }
   );
@@ -922,7 +945,7 @@ Note: Limited to 30 unique hashtag searches per 7 days per IG account.`,
         // Step 1: Look up hashtag ID
         const hashtagResult = await client.get<{ data: Array<{ id: string }> }>(
           "/ig_hashtag_search",
-          { user_id: ig_account_id, q: hashtag }
+          { user_id: ig_account_id, q: hashtag, fields: "id,name" }
         );
 
         if (!hashtagResult.data?.length) {
@@ -934,7 +957,7 @@ Note: Limited to 30 unique hashtag searches per 7 days per IG account.`,
         // Step 2: Get media
         const data = await client.get<MetaPaginatedResponse<InstagramMedia>>(
           `/${hashtagId}/${edge}`,
-          { user_id: ig_account_id, fields: "id,media_type,media_url,permalink,caption,like_count,comments_count,timestamp", limit }
+          { user_id: ig_account_id, fields: IG_HASHTAG_MEDIA_FIELDS, limit }
         );
 
         if (!data.data?.length) {
@@ -1262,6 +1285,8 @@ Args:
       title: "Get Instagram Carousel Items",
       description: `Gets individual media items in a carousel/album post.
 
+Carousel children only expose a subset of the parent media fields, so this tool requests the child-safe fields only to avoid Meta's "Field is not available for Carousel children media" error.
+
 Args:
   - media_id (string): Carousel media ID`,
       inputSchema: z
@@ -1276,7 +1301,7 @@ Args:
       try {
         const data = await client.get<{ data: InstagramMedia[] }>(
           `/${media_id}/children`,
-          { fields: "id,media_type,media_url,thumbnail_url,timestamp" }
+          { fields: IG_MEDIA_CHILD_FIELDS }
         );
 
         if (!data.data?.length) {
@@ -1933,15 +1958,17 @@ Returns: Structured IG_BROADCAST_CHANNELS_DEPRECATED error.`,
   server.registerTool(
     "meta_get_broadcast_channel_messages",
     {
-      title: "Get Broadcast Channel Messages",
-      description: `Gets messages in an Instagram broadcast channel.
+      title: "Get Broadcast Channel Messages (Deprecated)",
+      description: `Deprecated. Meta does not expose a third-party Broadcast Channels Graph endpoint — broadcast channels cannot be listed, so no channel_id can be obtained.
+
+This tool remains registered so callers get a structured deprecation signal instead of a Meta API error.
 
 Args:
   - channel_id (string): Broadcast channel ID
   - limit (number): Max messages (1–100, default 20)
   - after (string, optional): Pagination cursor
 
-Returns: Paginated list of messages with type, content, and timestamps.`,
+Returns: Structured IG_BROADCAST_CHANNELS_DEPRECATED error.`,
       inputSchema: z
         .object({
           channel_id: z.string().describe("Broadcast channel ID"),
@@ -1952,42 +1979,21 @@ Returns: Paginated list of messages with type, content, and timestamps.`,
         .strict(),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ channel_id, limit, after, response_format }) => {
-      try {
-        const params: Record<string, unknown> = {
-          fields: "id,message,created_time,message_type",
-          limit,
-        };
-        if (after) params.after = after;
+    async () => {
+      const message =
+        "meta_get_broadcast_channel_messages is no longer supported. " +
+        "Meta does not expose a third-party Broadcast Channels Graph endpoint. " +
+        "For supported one-to-one messaging use the Instagram Messaging conversations/messages tools. " +
+        "See https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/";
 
-        const data = await client.get<MetaPaginatedResponse<{
-          id: string;
-          message?: string;
-          created_time?: string;
-          message_type?: string;
-        }>>(`/${channel_id}/messages`, params);
-
-        if (!data.data?.length) {
-          return { content: [{ type: "text", text: "No messages in this broadcast channel." }] };
-        }
-
-        if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
-        }
-
-        const nextCursor = data.paging?.cursors?.after;
-        const lines = [`# Broadcast Channel Messages (${data.data.length})`, ""];
-        for (const msg of data.data) {
-          lines.push(`## ${msg.message_type ?? "MESSAGE"} \`${msg.id}\``);
-          if (msg.created_time) lines.push(`- **Time**: ${formatDate(msg.created_time)}`);
-          if (msg.message) lines.push(`- **Content**: ${truncateField(msg.message, 200)}`);
-          lines.push("");
-        }
-        if (nextCursor) lines.push(buildPaginationNote(data.data.length, nextCursor));
-        return { content: [{ type: "text", text: truncate(lines.join("\n"), "broadcast messages") }] };
-      } catch (error) {
-        return errorResult(error);
-      }
+      return {
+        content: [{ type: "text" as const, text: `Error [IG_BROADCAST_CHANNELS_DEPRECATED]: ${message}` }],
+        structuredContent: {
+          code: "IG_BROADCAST_CHANNELS_DEPRECATED",
+          message,
+        },
+        isError: true as const,
+      };
     }
   );
 
@@ -1995,15 +2001,17 @@ Returns: Paginated list of messages with type, content, and timestamps.`,
   server.registerTool(
     "meta_send_broadcast_channel_message",
     {
-      title: "Send Broadcast Channel Message",
-      description: `Sends a message to an Instagram broadcast channel.
+      title: "Send Broadcast Channel Message (Deprecated)",
+      description: `Deprecated. Meta does not expose a third-party Broadcast Channels Graph endpoint — broadcast channels cannot be listed, so no channel_id can be obtained.
+
+This tool remains registered so callers get a structured deprecation signal instead of a Meta API error.
 
 Args:
   - channel_id (string): Broadcast channel ID
   - message (string): Message text to send
   - link_url (string, optional): Clickable link to include with the message
 
-Returns: Message ID of the sent message.`,
+Returns: Structured IG_BROADCAST_CHANNELS_DEPRECATED error.`,
       inputSchema: z
         .object({
           channel_id: z.string().describe("Broadcast channel ID"),
@@ -2013,22 +2021,21 @@ Returns: Message ID of the sent message.`,
         .strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ channel_id, message, link_url }) => {
-      try {
-        const fields: Record<string, unknown> = { message };
-        if (link_url) fields.link_url = link_url;
+    async () => {
+      const message =
+        "meta_send_broadcast_channel_message is no longer supported. " +
+        "Meta does not expose a third-party Broadcast Channels Graph endpoint. " +
+        "For supported one-to-one messaging use the Instagram Messaging conversations/messages tools. " +
+        "See https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api/";
 
-        const result = await client.post<{ id: string }>(`/${channel_id}/messages`, fields);
-
-        return {
-          content: [{
-            type: "text",
-            text: `Broadcast message sent successfully.\n\n- **Message ID**: \`${result.id}\``,
-          }],
-        };
-      } catch (error) {
-        return errorResult(error);
-      }
+      return {
+        content: [{ type: "text" as const, text: `Error [IG_BROADCAST_CHANNELS_DEPRECATED]: ${message}` }],
+        structuredContent: {
+          code: "IG_BROADCAST_CHANNELS_DEPRECATED",
+          message,
+        },
+        isError: true as const,
+      };
     }
   );
 
