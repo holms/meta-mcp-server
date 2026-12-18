@@ -139,6 +139,60 @@ function paginateTargetingCategories(
   };
 }
 
+type CopyResponse = {
+  id?: string;
+  copied_campaign_id?: string;
+  copied_adset_id?: string;
+  copied_ad_id?: string;
+  ad_object_ids?: unknown;
+} & Record<string, unknown>;
+
+const CopyRenameOptionsSchema = z
+  .object({
+    rename_strategy: z.enum(["DEEP_RENAME", "ONLY_TOP_LEVEL_RENAME", "NO_RENAME"]),
+    rename_prefix: z.string().optional(),
+    rename_suffix: z.string().optional(),
+  })
+  .strict();
+
+const CopyStatusOptionSchema = z
+  .enum(["ACTIVE", "PAUSED", "INHERITED_FROM_SOURCE"])
+  .default("PAUSED")
+  .describe("Status for the copied object. INHERITED_FROM_SOURCE keeps the source status");
+
+function formatCopyResult(kind: string, sourceId: string, data: CopyResponse): string {
+  const newId = data.copied_campaign_id ?? data.copied_adset_id ?? data.copied_ad_id ?? data.id;
+  const lines = [
+    `${kind} copied successfully.`,
+    "",
+    `- **New ${kind} ID**: \`${newId ?? "unknown"}\``,
+    `- **Source ${kind} ID**: \`${sourceId}\``,
+  ];
+  if (data.ad_object_ids !== undefined) {
+    lines.push(`- **Copied child objects**: \`${JSON.stringify(data.ad_object_ids)}\``);
+  }
+  return lines.join("\n");
+}
+
+// Meta rejects synchronous deep copies once the total number of child ad
+// objects (ads + ad sets + campaigns) exceeds 3.
+function isDeepCopyLimitError(error: unknown): boolean {
+  const metaError = (error as { response?: { data?: { error?: { message?: string } } } })
+    ?.response?.data?.error;
+  const message = metaError?.message ?? (error instanceof Error ? error.message : "");
+  return /ad objects.*too large|too many.*to copy/i.test(message);
+}
+
+function copyErrorResult(error: unknown, deepCopy: boolean) {
+  const result = errorResult(error);
+  if (deepCopy && isDeepCopyLimitError(error)) {
+    result.content[0].text +=
+      "\n\nDeep copy rejected: Meta only copies up to 3 child ad objects (ads, ad sets and campaigns combined) per synchronous call. " +
+      "Retry with deep_copy=false to copy just the top-level object, then copy ad sets and ads individually — or use Meta's async batch API for larger copies.";
+  }
+  return result;
+}
+
 export function registerAdsTools(server: McpServer, client: MetaApiClient): void {
   // ─── List Ad Accounts ─────────────────────────────────────────────────────
   server.registerTool(
@@ -345,6 +399,7 @@ Args:
   - bid_strategy (string, optional): Bid strategy. Use LOWEST_COST_WITHOUT_CAP unless a cap is required.
   - special_ad_categories (string[], optional): Required for housing, employment, credit ads
   - is_adset_budget_sharing_enabled (boolean, optional): Allow ad sets to share budget; only applies when no campaign-level budget is set (defaults to false there)
+  - validate_only (boolean, optional): Validate the request with Meta without creating the campaign
 
 Note: For OUTCOME_SALES objective, Advantage+ Shopping campaigns are available. These use Meta's AI to optimize targeting and placements automatically. Create a standard campaign first, then use meta_migrate_campaign_to_advantage_plus to convert it.
 
@@ -379,6 +434,10 @@ Returns the new campaign ID.`,
             .boolean()
             .optional()
             .describe("Allow ad sets to share part of their budgets. Only applies when the campaign has no campaign-level budget (neither daily_budget nor lifetime_budget); defaults to false in that case"),
+          validate_only: z
+            .boolean()
+            .optional()
+            .describe("Validate the request with Meta without creating the campaign"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -389,7 +448,7 @@ Returns the new campaign ID.`,
         openWorldHint: false,
       },
     },
-    async ({ ad_account_id, name, objective, status, daily_budget, lifetime_budget, stop_time, bid_strategy, special_ad_categories, is_adset_budget_sharing_enabled, response_format }) => {
+    async ({ ad_account_id, name, objective, status, daily_budget, lifetime_budget, stop_time, bid_strategy, special_ad_categories, is_adset_budget_sharing_enabled, validate_only, response_format }) => {
       try {
         const fields: Record<string, unknown> = {
           name,
@@ -401,6 +460,7 @@ Returns the new campaign ID.`,
         if (bid_strategy) fields.bid_strategy = bid_strategy;
         if (lifetime_budget) fields.lifetime_budget = lifetime_budget;
         if (stop_time) fields.stop_time = stop_time;
+        if (validate_only) fields.execution_options = ["validate_only"];
         // Graph API requires is_adset_budget_sharing_enabled when the campaign
         // has no campaign-level budget (error 4834004); it is ignored for
         // campaigns that do have one, so only send it in that case.
@@ -414,14 +474,21 @@ Returns the new campaign ID.`,
         );
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify(validate_only ? { ...result, validated_only: true, created: false } : result, null, 2),
+            }],
+          };
         }
 
         return {
           content: [
             {
               type: "text",
-              text: `Campaign created successfully.\n\n- **Campaign ID**: \`${result.id}\`\n- **Name**: ${name}\n- **Objective**: ${objective}\n- **Status**: ${status}`,
+              text: validate_only
+                ? `Campaign validated successfully — nothing was created.\n\n- **Name**: ${name}\n- **Objective**: ${objective}`
+                : `Campaign created successfully.\n\n- **Campaign ID**: \`${result.id}\`\n- **Name**: ${name}\n- **Objective**: ${objective}\n- **Status**: ${status}`,
             },
           ],
         };
@@ -700,6 +767,7 @@ Args:
   - end_time (string, optional): ISO 8601 end time (required with lifetime_budget)
   - status (string): ACTIVE or PAUSED (default PAUSED)
   - placement_soft_opt_out (string[], optional): Placements to soft opt-out (up to 5% spend may still go to these). Only for Sales/Leads objectives.
+  - validate_only (boolean, optional): Validate the request with Meta without creating the ad set
 
 Returns the new ad set ID.`,
       inputSchema: z
@@ -743,6 +811,7 @@ Returns the new ad set ID.`,
           end_time: z.string().optional(),
           status: z.enum(["ACTIVE", "PAUSED"]).default("PAUSED"),
           placement_soft_opt_out: z.array(z.string()).optional().describe("Placements to soft opt-out (up to 5% spend may still go to these for better performance). Only for Sales/Leads objectives."),
+          validate_only: z.boolean().optional().describe("Validate the request with Meta without creating the ad set"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -753,7 +822,7 @@ Returns the new ad set ID.`,
         openWorldHint: false,
       },
     },
-    async ({ ad_account_id, campaign_id, name, daily_budget, lifetime_budget, billing_event, optimization_goal, bid_strategy, bid_amount, promoted_object, dsa_beneficiary, dsa_payor, targeting, start_time, end_time, status, placement_soft_opt_out, response_format }) => {
+    async ({ ad_account_id, campaign_id, name, daily_budget, lifetime_budget, billing_event, optimization_goal, bid_strategy, bid_amount, promoted_object, dsa_beneficiary, dsa_payor, targeting, start_time, end_time, status, placement_soft_opt_out, validate_only, response_format }) => {
       try {
         const fields: Record<string, unknown> = {
           campaign_id,
@@ -773,6 +842,7 @@ Returns the new ad set ID.`,
         if (start_time) fields.start_time = start_time;
         if (end_time) fields.end_time = end_time;
         if (placement_soft_opt_out) fields.placement_soft_opt_out = placement_soft_opt_out;
+        if (validate_only) fields.execution_options = ["validate_only"];
 
         const result = await client.post<{ id: string }>(
           `/${ad_account_id}/adsets`,
@@ -780,14 +850,21 @@ Returns the new ad set ID.`,
         );
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify(validate_only ? { ...result, validated_only: true, created: false } : result, null, 2),
+            }],
+          };
         }
 
         return {
           content: [
             {
               type: "text",
-              text: `Ad set created successfully.\n\n- **Ad Set ID**: \`${result.id}\`\n- **Name**: ${name}\n- **Status**: ${status}`,
+              text: validate_only
+                ? `Ad set validated successfully — nothing was created.\n\n- **Name**: ${name}\n- **Status**: ${status}`
+                : `Ad set created successfully.\n\n- **Ad Set ID**: \`${result.id}\`\n- **Name**: ${name}\n- **Status**: ${status}`,
             },
           ],
         };
@@ -957,6 +1034,7 @@ Args:
   - name (string): Ad name
   - creative_id (string): Ad creative ID (from meta_list_ad_creatives or meta_create_ad_creative)
   - status (string): ACTIVE or PAUSED (default PAUSED)
+  - validate_only (boolean, optional): Validate the request with Meta without creating the ad
 
 Returns the new ad ID.`,
       inputSchema: z
@@ -966,6 +1044,7 @@ Returns the new ad ID.`,
           name: z.string().min(1),
           creative_id: z.string().describe("Ad creative ID"),
           status: z.enum(["ACTIVE", "PAUSED"]).default("PAUSED"),
+          validate_only: z.boolean().optional().describe("Validate the request with Meta without creating the ad"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -976,27 +1055,200 @@ Returns the new ad ID.`,
         openWorldHint: false,
       },
     },
-    async ({ ad_account_id, adset_id, name, creative_id, status, response_format }) => {
+    async ({ ad_account_id, adset_id, name, creative_id, status, validate_only, response_format }) => {
       try {
-        const result = await client.post<{ id: string }>(`/${ad_account_id}/ads`, {
+        const fields: Record<string, unknown> = {
           adset_id,
           name,
           creative: { creative_id },
           status,
-        });
+        };
+        if (validate_only) fields.execution_options = ["validate_only"];
+
+        const result = await client.post<{ id: string }>(`/${ad_account_id}/ads`, fields);
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify(validate_only ? { ...result, validated_only: true, created: false } : result, null, 2),
+            }],
+          };
         }
 
         return {
           content: [
             {
               type: "text",
-              text: `Ad created successfully.\n\n- **Ad ID**: \`${result.id}\`\n- **Name**: ${name}\n- **Status**: ${status}`,
+              text: validate_only
+                ? `Ad validated successfully — nothing was created.\n\n- **Name**: ${name}\n- **Status**: ${status}`
+                : `Ad created successfully.\n\n- **Ad ID**: \`${result.id}\`\n- **Name**: ${name}\n- **Status**: ${status}`,
             },
           ],
         };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Copy Campaign ────────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_copy_campaign",
+    {
+      title: "Copy Campaign",
+      description: `Copies an existing campaign via POST /{campaign_id}/copies.
+
+Args:
+  - campaign_id (string): Source campaign ID to copy
+  - deep_copy (boolean): Copy all child ad sets and ads (default false). Synchronous deep copies are limited to 3 child ad objects total — larger copies are rejected.
+  - status_option (string): ACTIVE, PAUSED, or INHERITED_FROM_SOURCE (default PAUSED)
+  - rename_options (object, optional): { rename_strategy: DEEP_RENAME|ONLY_TOP_LEVEL_RENAME|NO_RENAME, rename_prefix?, rename_suffix? }
+  - start_time (string, optional): ISO 8601 start time for the copied campaign
+  - end_time (string, optional): ISO 8601 end time for copied ad sets under the campaign
+
+Returns the new campaign ID plus any copied child object IDs.`,
+      inputSchema: z
+        .object({
+          campaign_id: z.string().describe("Source campaign ID"),
+          deep_copy: z.boolean().default(false).describe("Copy child ad sets and ads"),
+          status_option: CopyStatusOptionSchema,
+          rename_options: CopyRenameOptionsSchema.optional(),
+          start_time: z.string().optional().describe("ISO 8601 start time"),
+          end_time: z.string().optional().describe("ISO 8601 end time for copied ad sets"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ campaign_id, deep_copy, status_option, rename_options, start_time, end_time, response_format }) => {
+      try {
+        const fields: Record<string, unknown> = {
+          deep_copy,
+          status_option,
+        };
+        if (rename_options) fields.rename_options = rename_options;
+        if (start_time) fields.start_time = start_time;
+        if (end_time) fields.end_time = end_time;
+
+        const result = await client.post<CopyResponse>(`/${campaign_id}/copies`, fields);
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: formatCopyResult("Campaign", campaign_id, result) }] };
+      } catch (error) {
+        return copyErrorResult(error, deep_copy);
+      }
+    }
+  );
+
+  // ─── Copy Ad Set ──────────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_copy_adset",
+    {
+      title: "Copy Ad Set",
+      description: `Copies an existing ad set via POST /{adset_id}/copies.
+
+Args:
+  - adset_id (string): Source ad set ID to copy
+  - campaign_id (string, optional): Target campaign ID. If omitted, copies under the original campaign.
+  - deep_copy (boolean): Copy all child ads (default false). Synchronous deep copies are limited to 3 child ad objects total — larger copies are rejected.
+  - status_option (string): ACTIVE, PAUSED, or INHERITED_FROM_SOURCE (default PAUSED)
+  - rename_options (object, optional): { rename_strategy: DEEP_RENAME|ONLY_TOP_LEVEL_RENAME|NO_RENAME, rename_prefix?, rename_suffix? }
+  - start_time (string, optional): ISO 8601 start time
+  - end_time (string, optional): ISO 8601 end time
+
+Returns the new ad set ID plus any copied child ad IDs.`,
+      inputSchema: z
+        .object({
+          adset_id: z.string().describe("Source ad set ID"),
+          campaign_id: z.string().optional().describe("Target campaign ID (defaults to source campaign)"),
+          deep_copy: z.boolean().default(false).describe("Copy child ads"),
+          status_option: CopyStatusOptionSchema,
+          rename_options: CopyRenameOptionsSchema.optional(),
+          start_time: z.string().optional().describe("ISO 8601 start time"),
+          end_time: z.string().optional().describe("ISO 8601 end time"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ adset_id, campaign_id, deep_copy, status_option, rename_options, start_time, end_time, response_format }) => {
+      try {
+        const fields: Record<string, unknown> = {
+          deep_copy,
+          status_option,
+        };
+        if (campaign_id) fields.campaign_id = campaign_id;
+        if (rename_options) fields.rename_options = rename_options;
+        if (start_time) fields.start_time = start_time;
+        if (end_time) fields.end_time = end_time;
+
+        const result = await client.post<CopyResponse>(`/${adset_id}/copies`, fields);
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: formatCopyResult("Ad Set", adset_id, result) }] };
+      } catch (error) {
+        return copyErrorResult(error, deep_copy);
+      }
+    }
+  );
+
+  // ─── Copy Ad ──────────────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_copy_ad",
+    {
+      title: "Copy Ad",
+      description: `Copies an existing ad via POST /{ad_id}/copies.
+
+Args:
+  - ad_id (string): Source ad ID to copy
+  - adset_id (string, optional): Target ad set ID. If omitted, copies under the original ad set.
+  - status_option (string): ACTIVE, PAUSED, or INHERITED_FROM_SOURCE (default PAUSED)
+  - rename_options (object, optional): { rename_strategy: DEEP_RENAME|ONLY_TOP_LEVEL_RENAME|NO_RENAME, rename_prefix?, rename_suffix? }
+
+Returns the new ad ID.`,
+      inputSchema: z
+        .object({
+          ad_id: z.string().describe("Source ad ID"),
+          adset_id: z.string().optional().describe("Target ad set ID (defaults to source ad set)"),
+          status_option: CopyStatusOptionSchema,
+          rename_options: CopyRenameOptionsSchema.optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ ad_id, adset_id, status_option, rename_options, response_format }) => {
+      try {
+        const fields: Record<string, unknown> = { status_option };
+        if (adset_id) fields.adset_id = adset_id;
+        if (rename_options) fields.rename_options = rename_options;
+
+        const result = await client.post<CopyResponse>(`/${ad_id}/copies`, fields);
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: formatCopyResult("Ad", ad_id, result) }] };
       } catch (error) {
         return errorResult(error);
       }
