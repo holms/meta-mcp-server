@@ -23,6 +23,44 @@ export const SERVER_VERSION = (
   JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }
 ).version;
 
+type ToolRegistrar = (server: McpServer, client: MetaApiClient) => void;
+
+const TOOLSETS: Record<string, ToolRegistrar> = {
+  pages: registerPageTools,
+  instagram: registerInstagramTools,
+  threads: registerThreadsTools,
+  ads: registerAdsTools,
+  audiences: registerAudiencesTools,
+  insights: registerInsightsTools,
+  ad_library: registerAdLibraryTools,
+  conversions: registerConversionTools,
+  utility: registerUtilityTools,
+  charts: (s) => registerChartTools(s),
+  commerce: registerCommerceTools,
+  scheduling: registerSchedulingTools,
+};
+
+/**
+ * META_TOOLSETS: comma-separated allowlist of toolsets to register
+ * (pages, instagram, threads, ads, audiences, insights, ad_library,
+ * conversions, utility, charts, commerce, scheduling). Unset = all.
+ */
+function enabledToolsets(env: NodeJS.ProcessEnv = process.env): ToolRegistrar[] {
+  const raw = env.META_TOOLSETS?.trim();
+  if (!raw) return Object.values(TOOLSETS);
+  const names = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const registrars: ToolRegistrar[] = [];
+  for (const name of names) {
+    const registrar = TOOLSETS[name];
+    if (registrar) {
+      registrars.push(registrar);
+    } else {
+      console.error(`Unknown META_TOOLSETS entry "${name}" (valid: ${Object.keys(TOOLSETS).join(", ")}).`);
+    }
+  }
+  return registrars;
+}
+
 /**
  * Build a fully registered MCP server bound to the shared API client. Used for
  * both the stdio transport (one instance for the process lifetime) and the
@@ -35,18 +73,9 @@ export function createServer(client: MetaApiClient): McpServer {
   });
   if (errorReportingEnabled()) instrumentToolErrors(server, captureToolError);
 
-  registerPageTools(server, client);
-  registerInstagramTools(server, client);
-  registerAdsTools(server, client);
-  registerAudiencesTools(server, client);
-  registerInsightsTools(server, client);
-  registerThreadsTools(server, client);
-  registerAdLibraryTools(server, client);
-  registerConversionTools(server, client);
-  registerUtilityTools(server, client);
-  registerChartTools(server);
-  registerCommerceTools(server, client);
-  registerSchedulingTools(server, client);
+  for (const register of enabledToolsets()) {
+    register(server, client);
+  }
 
   return server;
 }
