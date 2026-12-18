@@ -148,6 +148,59 @@ Returns page details including name, category, description, follower counts, and
     }
   );
 
+  // ─── Get Page Stories ────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_page_stories",
+    {
+      title: "Get Facebook Page Stories",
+      description: `Reads Facebook Page stories to reconcile uncertain publications before retrying. Call meta_list_pages first.
+
+Returns Meta's post_id, media_id, media_type, creation_time, status and actual url, with cursor pagination. Match recorded post/media IDs to check duplicates; absence does not prove that an expired story was never published. Follow next_after until complete=true before deciding there is no match. This tool does not publish or return performance insights.
+
+Args:
+  - page_id (string): Facebook Page ID
+  - limit (number): Max results (1–100, default 100)
+  - after (string, optional): next_after cursor from the previous response`,
+      inputSchema: z
+        .object({
+          page_id: z.string().regex(/^\d+$/).describe("Facebook Page ID"),
+          limit: z.number().int().min(1).max(100).default(100),
+          after: z.string().min(1).optional().describe("next_after from the previous response"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ page_id, limit, after, response_format }) => {
+      try {
+        const pageToken = client.requirePageToken(page_id);
+        const result = await client.getWithToken<MetaPaginatedResponse<{
+          post_id: string;
+          media_id?: string;
+          media_type?: string;
+          creation_time?: string;
+          status?: string;
+          url?: string;
+        }>>(`/${page_id}/stories`, pageToken, {
+          fields: "post_id,media_id,media_type,creation_time,status,url",
+          limit,
+          ...(after ? { after } : {}),
+        });
+        if (!Array.isArray(result.data)) throw new Error("Meta returned no story list; reconciliation is incomplete.");
+        const more = Boolean(result.paging?.next);
+        const nextAfter = more ? result.paging?.cursors?.after : undefined;
+        if (more && (!nextAfter || nextAfter === after)) throw new Error("Meta returned unusable story pagination; reconciliation is incomplete.");
+        // Do not expose Graph paging URLs, which may contain a Page token.
+        const output = { page_id, data: result.data, complete: !more, ...(nextAfter ? { next_after: nextAfter } : {}) };
+        return { content: [{ type: "text", text: response_format === "json"
+          ? JSON.stringify(output, null, 2)
+          : `# Facebook Page Stories\n${JSON.stringify(output, null, 2)}\nMatch post_id/media_id before retrying; expired stories may be absent.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
   // ─── Create Post ──────────────────────────────────────────────────────────
   server.registerTool(
     "meta_create_post",
@@ -220,6 +273,88 @@ Notes:
           ],
         };
       } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Publish Carousel ───────────────────────────────────────────────────
+  server.registerTool(
+    "meta_publish_page_carousel",
+    {
+      title: "Publish Facebook Page Carousel",
+      description: `Publishes a multi-photo carousel to a Facebook Page.
+
+Requires: meta_list_pages must be called first to load page tokens.
+
+The tool uploads 2–10 public image URLs as unpublished Page photos, then creates one feed post that attaches all photos in order. It does not publish the photos as separate posts.
+
+Args:
+  - page_id (string): Facebook Page ID
+  - items (string[]): 2–10 public HTTPS image URLs, in carousel display order
+  - message (string, optional): Caption for the carousel
+  - published (boolean, optional): Publish immediately, or save as draft. Default true.
+  - scheduled_publish_time (number, optional): Unix timestamp 10 minutes to 30 days ahead; requires published=false
+
+Returns: Facebook Page post ID and the uploaded photo IDs. If an upload fails, the carousel post is not created; already-uploaded unpublished photo IDs are reported for cleanup.`,
+      inputSchema: z
+        .object({
+          page_id: z.string().min(1).describe("Facebook Page ID"),
+          items: z.array(z.string().url().refine((value) => value.startsWith("https://"), "Carousel images must use public HTTPS URLs"))
+            .min(2).max(10).describe("2–10 public image URLs, in carousel display order"),
+          message: z.string().optional().describe("Caption for the carousel post"),
+          published: z.boolean().default(true).describe("Publish immediately or save as a draft"),
+          scheduled_publish_time: z.number().int().optional().describe("Unix timestamp (10 minutes to 30 days ahead; requires published=false)"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict()
+        .superRefine((args, context) => {
+          if (args.scheduled_publish_time !== undefined) {
+            if (args.published) context.addIssue({ code: "custom", message: "Set published=false when scheduling a carousel", path: ["published"] });
+            const now = Math.floor(Date.now() / 1000);
+            if (args.scheduled_publish_time < now + 600 || args.scheduled_publish_time > now + 30 * 24 * 60 * 60) {
+              context.addIssue({ code: "custom", message: "Scheduled time must be 10 minutes to 30 days in the future", path: ["scheduled_publish_time"] });
+            }
+          }
+        }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ page_id, items, message, published, scheduled_publish_time, response_format }) => {
+      const uploaded: string[] = [];
+      let creatingFeed = false;
+      try {
+        const pageToken = client.requirePageToken(page_id);
+        for (const url of items) {
+          const photo = await client.post<{ id: string }>(`/${page_id}/photos`, { url, published: false }, pageToken);
+          uploaded.push(photo.id);
+        }
+
+        const fields: Record<string, unknown> = {
+          published,
+        };
+        uploaded.forEach((media_fbid, index) => { fields[`attached_media[${index}]`] = { media_fbid }; });
+        if (message) fields.message = message;
+        if (scheduled_publish_time !== undefined) fields.scheduled_publish_time = scheduled_publish_time;
+
+        creatingFeed = true;
+        const post = await client.post<{ id: string }>(`/${page_id}/feed`, fields, pageToken);
+        const result = { id: post.id, photo_ids: uploaded, scheduled_publish_time };
+        if (response_format === "json") return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        const status = scheduled_publish_time !== undefined ? "scheduled" : published ? "published" : "saved as a draft";
+        return { content: [{ type: "text", text: `Facebook carousel ${status} successfully (${uploaded.length} items).\n\n- **Post ID**: \`${post.id}\`\n- **Photo IDs**: ${uploaded.map((id) => `\`${id}\``).join(", ")}` }] };
+      } catch (error) {
+        if (uploaded.length) {
+          const result = errorResult(error);
+          result.content[0].text += creatingFeed
+            ? `\nThe feed-post result may be uncertain; verify the Page before retrying. Unpublished photo IDs: ${uploaded.join(", ")}.`
+            : `\nNo feed post was attempted. Unpublished photo IDs already uploaded: ${uploaded.join(", ")}.`;
+          return result;
+        }
         return errorResult(error);
       }
     }
