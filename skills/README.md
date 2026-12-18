@@ -1,6 +1,6 @@
 # Meta MCP Skills
 
-Skill bundle for [`@holms/meta-mcp-server`](https://github.com/holms/meta-mcp-server) — practical, use-case-driven workflows for managing Facebook Pages, Instagram, Threads and Meta Ads via the MCP server's 247 tools.
+Skill bundle for [`@holms/meta-mcp-server`](https://github.com/holms/meta-mcp-server) — practical, use-case-driven workflows for managing Facebook Pages, Instagram, Threads, Meta Ads and Commerce via the MCP server's 247 tools.
 
 These are **agent skills** (SKILL.md format) — drop them into `.devin/skills/`, `.agents/skills/`, or any skills directory your agent reads, and they activate when the matching use case comes up.
 
@@ -13,21 +13,30 @@ These are **agent skills** (SKILL.md format) — drop them into `.devin/skills/`
 | Manage comments, DMs, reviews, auto-replies, spam | `meta-community` | Comment triage, DM inbox workflows, automated responses, moderation |
 | Create and promote Facebook Events | `meta-events` | Event creation, promo content arc (announce→remind→recap), performance tracking |
 | Run paid ads — research, launch, manage, report | `meta-ads` | PAUSED-first builds, creative upload, activation gate, budgets/rules/A-B tests/leadgen/reporting |
-
-Second queue (planned): `meta-catalog` (product feeds/DPA), `meta-reporting` (recurring analytics), `meta-research` (Ad Library deep-dives).
+| Manage product catalogs, feeds, DPA | `meta-catalog` | Catalog/feed setup, feed rules, product sets, diagnostics, product CRUD |
+| Get analytics — weekly briefs, content performance, demographics | `meta-reporting` | Recurring cross-channel reports, anomaly/trend detection, charts |
+| Research competitors, audiences, creative hooks | `meta-research` | Ad Library teardowns, targeting exploration, auction position, own-account archaeology |
 
 ## How they fit together
 
 ```
 meta-context  ← run once, writes .agents/meta-context.md
      │
-     ├── meta-content    (organic posts)
-     ├── meta-community  (inbox & moderation)
-     ├── meta-events     (events lifecycle)
-     └── meta-ads        (paid promotion — references content/events output)
+     ├── meta-content     (organic posts)
+     ├── meta-community   (inbox & moderation)
+     ├── meta-events      (events lifecycle)
+     ├── meta-research    (free research — feeds planning)
+     │        │
+     │        ▼
+     ├── meta-ads         (paid promotion — PAUSED-first)
+     │        │
+     │        ▼
+     ├── meta-catalog     (product feeds → DPA campaigns)
+     │
+     └── meta-reporting   (recurring analytics across everything)
 ```
 
-Every skill reads the same context file, so the agent knows your pages, IG accounts, ad accounts, brand voice, and spend guardrails without re-asking.
+Every skill reads the same context file, so the agent knows your pages, IG accounts, ad accounts, catalogs, brand voice, and spend guardrails without re-asking.
 
 ## Safety model
 
