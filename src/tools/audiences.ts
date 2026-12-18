@@ -331,4 +331,56 @@ Args:
       }
     }
   );
+
+  // ─── Update Custom Audience ───────────────────────────────────────────────
+  server.registerTool(
+    "meta_update_custom_audience",
+    {
+      title: "Update Custom Audience",
+      description: `Updates an existing custom audience's metadata. Does not add/remove members.
+
+Args:
+  - audience_id (string): Custom audience ID
+  - name (string, optional): New name
+  - description (string, optional): New description
+  - rule (string, optional): JSON rule spec — website (WCA/PLATFORM) audiences only, same format as creation
+
+At least one field is required.`,
+      inputSchema: z
+        .object({
+          audience_id: z.string(),
+          name: z.string().min(1).optional(),
+          description: z.string().optional(),
+          rule: z.string().optional().describe("JSON rule spec (website audiences only)"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ audience_id, name, description, rule, response_format }) => {
+      try {
+        if (!name && description === undefined && !rule) {
+          return { content: [{ type: "text", text: "Error: provide at least one of name, description, or rule." }], isError: true };
+        }
+        const fields: Record<string, unknown> = {};
+        if (name) fields.name = name;
+        if (description !== undefined) fields.description = description;
+        if (rule) fields.rule = JSON.parse(rule);
+
+        await client.post(`/${audience_id}`, fields);
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify({ success: true, id: audience_id }, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Custom audience \`${audience_id}\` updated.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }
