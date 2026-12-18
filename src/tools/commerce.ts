@@ -658,4 +658,310 @@ Returns the new feed ID.`,
       }
     }
   );
+
+  // ─── Create Product Catalog ──────────────────────────────────────────────
+  server.registerTool(
+    "meta_create_product_catalog",
+    {
+      title: "Create Product Catalog",
+      description: `Creates a new product catalog under a Business Manager.
+
+Args:
+  - business_id (string): Business Manager ID
+  - name (string): Catalog name
+  - vertical (string): Catalog vertical — COMMON, COMMERCE, ENT, GAMING, HOTEL, LINK, MEDIA, ONLINE_GAMING, OTHER, PLACE, QUANTCAST_MEASUREMENT, STREAMING, TRAVEL
+
+Returns the new catalog ID.`,
+      inputSchema: z
+        .object({
+          business_id: z.string().describe("Business Manager ID"),
+          name: z.string().min(1).describe("Catalog name"),
+          vertical: z.string().default("COMMERCE").describe("Catalog vertical"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ business_id, name, vertical, response_format }) => {
+      try {
+        const result = await client.post<{ id: string }>(
+          `/${business_id}/owned_product_catalogs`,
+          { name, vertical }
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Product catalog created.\n\n- **Catalog ID**: \`${result.id}\`\n- **Name**: ${name}` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Update Product Catalog ──────────────────────────────────────────────
+  server.registerTool(
+    "meta_update_product_catalog",
+    {
+      title: "Update Product Catalog",
+      description: `Updates a product catalog's name or vertical.
+
+Args:
+  - catalog_id (string): Product catalog ID
+  - name (string, optional): New catalog name
+  - vertical (string, optional): New vertical
+
+At least one field is required.`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          name: z.string().min(1).optional(),
+          vertical: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ catalog_id, name, vertical, response_format }) => {
+      try {
+        if (!name && !vertical) {
+          return { content: [{ type: "text", text: "Error: provide name or vertical." }], isError: true };
+        }
+        const body: Record<string, unknown> = {};
+        if (name) body.name = name;
+        if (vertical) body.vertical = vertical;
+        const result = await client.post<Record<string, unknown>>(`/${catalog_id}`, body);
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Catalog \`${catalog_id}\` updated.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Create Product Set ──────────────────────────────────────────────────
+  server.registerTool(
+    "meta_create_product_set",
+    {
+      title: "Create Product Set",
+      description: `Creates a product set (subset) in a catalog with a filter.
+
+Args:
+  - catalog_id (string): Product catalog ID
+  - name (string): Product set name
+  - product_filter (string): JSON filter object, e.g. {"product_type":"{\"eq\":\"SHIRT\"}"} or retailer_id/brand filters
+
+Returns the new product set ID.`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          name: z.string().min(1),
+          product_filter: z.string().describe("JSON product filter object"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ catalog_id, name, product_filter, response_format }) => {
+      try {
+        const result = await client.post<{ id: string }>(
+          `/${catalog_id}/product_sets`,
+          { name, product_filter: JSON.parse(product_filter) }
+        );
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Product set created.\n\n- **ID**: \`${result.id}\`\n- **Name**: ${name}` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Update Product Set ──────────────────────────────────────────────────
+  server.registerTool(
+    "meta_update_product_set",
+    {
+      title: "Update Product Set",
+      description: `Updates a product set's name or filter.
+
+Args:
+  - product_set_id (string): Product set ID
+  - name (string, optional): New name
+  - product_filter (string, optional): JSON filter object
+
+At least one field is required.`,
+      inputSchema: z
+        .object({
+          product_set_id: z.string(),
+          name: z.string().min(1).optional(),
+          product_filter: z.string().optional().describe("JSON product filter object"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ product_set_id, name, product_filter, response_format }) => {
+      try {
+        if (!name && !product_filter) {
+          return { content: [{ type: "text", text: "Error: provide name or product_filter." }], isError: true };
+        }
+        const body: Record<string, unknown> = {};
+        if (name) body.name = name;
+        if (product_filter) body.product_filter = JSON.parse(product_filter);
+        const result = await client.post<Record<string, unknown>>(`/${product_set_id}`, body);
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Product set \`${product_set_id}\` updated.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Delete Product Set ──────────────────────────────────────────────────
+  server.registerTool(
+    "meta_delete_product_set",
+    {
+      title: "Delete Product Set",
+      description: `Deletes a product set from a catalog. Products in the catalog are not affected.
+
+Args:
+  - product_set_id (string): Product set ID`,
+      inputSchema: z
+        .object({ product_set_id: z.string() })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ product_set_id }) => {
+      try {
+        const result = await client.delete<{ success: boolean }>(`/${product_set_id}`);
+        return {
+          content: [{
+            type: "text",
+            text: result.success ? `Product set \`${product_set_id}\` deleted.` : `Failed to delete product set \`${product_set_id}\`.`,
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Update Product Feed ─────────────────────────────────────────────────
+  server.registerTool(
+    "meta_update_product_feed",
+    {
+      title: "Update Product Feed",
+      description: `Updates a product feed's name or fetch schedule.
+
+Args:
+  - feed_id (string): Product feed ID
+  - name (string, optional): New feed name
+  - schedule_url (string, optional): New feed file URL
+  - schedule_interval (string, optional): HOURLY, DAILY, WEEKLY, MONTHLY
+
+At least one field is required.`,
+      inputSchema: z
+        .object({
+          feed_id: z.string(),
+          name: z.string().min(1).optional(),
+          schedule_url: z.string().url().optional(),
+          schedule_interval: z.enum(["HOURLY", "DAILY", "WEEKLY", "MONTHLY"]).optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ feed_id, name, schedule_url, schedule_interval, response_format }) => {
+      try {
+        if (!name && !schedule_url && !schedule_interval) {
+          return { content: [{ type: "text", text: "Error: provide name, schedule_url, or schedule_interval." }], isError: true };
+        }
+        const body: Record<string, unknown> = {};
+        if (name) body.name = name;
+        if (schedule_url || schedule_interval) {
+          body.schedule = {
+            ...(schedule_url ? { url: schedule_url } : {}),
+            ...(schedule_interval ? { interval: schedule_interval } : {}),
+          };
+        }
+        const result = await client.post<Record<string, unknown>>(`/${feed_id}`, body);
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `Product feed \`${feed_id}\` updated.` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Delete Product Feed ─────────────────────────────────────────────────
+  server.registerTool(
+    "meta_delete_product_feed",
+    {
+      title: "Delete Product Feed",
+      description: `Deletes a product feed. The catalog and its products are not affected.
+
+Args:
+  - feed_id (string): Product feed ID`,
+      inputSchema: z
+        .object({ feed_id: z.string() })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ feed_id }) => {
+      try {
+        const result = await client.delete<{ success: boolean }>(`/${feed_id}`);
+        return {
+          content: [{
+            type: "text",
+            text: result.success ? `Product feed \`${feed_id}\` deleted.` : `Failed to delete product feed \`${feed_id}\`.`,
+          }],
+        };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Validate Catalog Items ──────────────────────────────────────────────
+  server.registerTool(
+    "meta_validate_catalog_items",
+    {
+      title: "Validate Catalog Items",
+      description: `Validates product items against a catalog's data source requirements without uploading them (check_batch).
+
+Args:
+  - catalog_id (string): Product catalog ID
+  - items (array): Product item objects to validate (same fields as catalog product entries: id/retailer_id, name, price, availability, etc.)
+
+Returns per-item validation errors and warnings.`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          items: z.array(z.record(z.string(), z.unknown())).min(1).max(5000),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ catalog_id, items, response_format }) => {
+      try {
+        const result = await client.post<Record<string, unknown>>(`/${catalog_id}/check_batch`, {
+          item_type: "PRODUCT_ITEM",
+          data: items,
+        });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }
