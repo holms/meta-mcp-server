@@ -2735,6 +2735,78 @@ Args:
     }
   );
 
+  // ─── Opportunity Score ─────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_opportunity_score",
+    {
+      title: "Get Opportunity Score & Recommendations",
+      description: `Gets the ad account's opportunity score (0-100) plus Meta's recommendations to improve ad performance.
+
+The score reflects how well the account follows Meta's best practices; higher is better. The recommendations list is the subset supported by the Marketing API — Ads Manager may show additional items.
+
+Args:
+  - ad_account_id (string): Ad account ID (e.g., act_123456789)`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ ad_account_id, response_format }) => {
+      try {
+        const data = await client.get<{
+          id: string;
+          opportunity_score?: number;
+          recommendations?: {
+            data?: Array<{
+              recommendations?: Array<{
+                type?: string;
+                recommendation_stage?: string;
+                recommendation_time?: string;
+                url?: string;
+                object_ids?: string[];
+                recommendation_content?: {
+                  body?: string;
+                  lift_estimate?: string;
+                  opportunity_score_lift?: string;
+                };
+              }>;
+            }>;
+          };
+        }>(`/${ad_account_id}`, { fields: "id,opportunity_score,recommendations" });
+
+        const recs = (data.recommendations?.data ?? []).flatMap((g) => g.recommendations ?? []);
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify({ opportunity_score: data.opportunity_score ?? null, recommendations: recs }, null, 2) }] };
+        }
+
+        const lines = [
+          `# Opportunity Score: ${data.opportunity_score ?? "N/A"}/100`,
+          "",
+          `**${recs.length} recommendation${recs.length === 1 ? "" : "s"}**`,
+          "",
+        ];
+        for (const r of recs) {
+          const content = r.recommendation_content;
+          lines.push(`## ${content?.lift_estimate ?? r.type ?? "Recommendation"}`);
+          if (content?.body) lines.push(content.body);
+          if (content?.opportunity_score_lift) lines.push(`- **Score lift**: +${content.opportunity_score_lift}`);
+          if (r.type) lines.push(`- **Type**: ${r.type}`);
+          if (r.recommendation_stage) lines.push(`- **Stage**: ${r.recommendation_stage}`);
+          if (r.object_ids?.length) lines.push(`- **Objects**: ${r.object_ids.map((id) => `\`${id}\``).join(", ")}`);
+          if (r.url) lines.push(`- **Link**: ${r.url}`);
+          lines.push("");
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "opportunity score") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
   // ─── Get Single Ad Set ─────────────────────────────────────────────────
   server.registerTool(
     "meta_get_adset",
