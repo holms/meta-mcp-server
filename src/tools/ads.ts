@@ -3259,6 +3259,70 @@ Returns asset details including IDs, names, and type-specific metadata.`,
     }
   );
 
+  // ─── List Business Users ──────────────────────────────────────────────────
+  server.registerTool(
+    "meta_list_business_users",
+    {
+      title: "List Business Users",
+      description: `Lists people and system users who have access to a Business Manager, with their roles.
+
+Args:
+  - business_id: Business Manager ID
+  - user_type (optional): "people" (default "all"), "system_users", or "all"
+  - limit (optional, default 50): Max results per category`,
+      inputSchema: z
+        .object({
+          business_id: z.string().describe("Business Manager ID"),
+          user_type: z.enum(["people", "system_users", "all"]).default("all"),
+          limit: z.number().int().min(1).max(100).default(50),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ business_id, user_type, limit, response_format }) => {
+      try {
+        interface BizUser { id: string; name?: string; role?: string; email?: string | null }
+        const fetchEdge = (edge: string) =>
+          client
+            .get<MetaPaginatedResponse<BizUser>>(`/${business_id}/${edge}`, {
+              fields: "id,name,role,email",
+              limit,
+            })
+            .then((d) => d.data ?? [])
+            .catch(() => [] as BizUser[]);
+
+        const [people, systemUsers] = await Promise.all([
+          user_type === "system_users" ? Promise.resolve([] as BizUser[]) : fetchEdge("business_users"),
+          user_type === "people" ? Promise.resolve([] as BizUser[]) : fetchEdge("system_users"),
+        ]);
+        const all = [
+          ...people.map((u) => ({ ...u, user_type: "person" as const })),
+          ...systemUsers.map((u) => ({ ...u, user_type: "system_user" as const })),
+        ];
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(all, null, 2) }] };
+        }
+        if (!all.length) {
+          return { content: [{ type: "text", text: "No users found for this business." }] };
+        }
+        const lines = [`# Business Users (${all.length})`, ""];
+        for (const u of all) {
+          lines.push(`- **${u.name ?? u.id}** (\`${u.id}\`) — ${u.user_type === "system_user" ? "System user" : "Person"}, role: ${u.role ?? "?"}${u.email ? `, ${u.email}` : ""}`);
+        }
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
   // ─── Create A/B Test (Ad Study) ───────────────────────────────────────────
   server.registerTool(
     "meta_create_ad_study",
