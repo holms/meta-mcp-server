@@ -174,6 +174,42 @@ describe("handleApiError", () => {
     expect(result).toContain("dsa_payor");
   });
 
+  it("includes error_user_title as extra guidance", () => {
+    const error = new AxiosError("Request failed");
+    (error as any).response = {
+      status: 400,
+      data: {
+        error: {
+          code: 100,
+          error_subcode: 1815847,
+          message: "Invalid parameter",
+          error_user_title: "Missing business funding source",
+          error_user_msg: "Select a funding source for this ad account.",
+        },
+      },
+    };
+    const result = handleApiError(error);
+    expect(result).toContain("Select a funding source for this ad account.");
+    expect(result).toContain("Missing business funding source");
+  });
+
+  it("does not duplicate error_user_title when it matches the message", () => {
+    const error = new AxiosError("Request failed");
+    (error as any).response = {
+      status: 400,
+      data: {
+        error: {
+          code: 100,
+          message: "Invalid parameter",
+          error_user_title: "Select a funding source.",
+          error_user_msg: "Select a funding source.",
+        },
+      },
+    };
+    const result = handleApiError(error);
+    expect(result.indexOf("Select a funding source.")).toBe(result.lastIndexOf("Select a funding source."));
+  });
+
   it("handles 401 without Meta error body", () => {
     const error = new AxiosError("Unauthorized");
     (error as any).response = { status: 401, data: {} };
