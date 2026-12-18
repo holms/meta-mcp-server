@@ -24,8 +24,10 @@ export function handleApiError(error: unknown): string {
       const metaError = data?.error as Record<string, unknown> | undefined;
       if (metaError) {
         const code = metaError.code;
-        const msg = metaError.message ?? metaError.error_user_msg;
+        const msg = metaError.error_user_msg ?? metaError.message;
         const subcode = metaError.error_subcode;
+        const errorData = metaError.error_data as Record<string, unknown> | undefined;
+        const blame = errorData?.blame_field_specs ? ` Blame fields: ${JSON.stringify(errorData.blame_field_specs)}` : "";
 
         // Provide actionable guidance for common error codes
         if (code === 190) {
@@ -42,7 +44,7 @@ export function handleApiError(error: unknown): string {
           );
         }
 
-        return `Error (${code}${subcode ? `/${subcode}` : ""}): ${msg}`;
+        return `Error (${code}${subcode ? `/${subcode}` : ""}): ${msg}${blame}`;
       }
       switch (error.response.status) {
         case 400:

@@ -63,6 +63,7 @@ export interface Campaign {
   budget_remaining?: string;
   daily_budget?: string;
   lifetime_budget?: string;
+  bid_strategy?: string;
   start_time?: string;
   stop_time?: string;
   created_time?: string;
@@ -80,6 +81,11 @@ export interface AdSet {
   budget_remaining?: string;
   billing_event?: string;
   optimization_goal?: string;
+  bid_strategy?: string;
+  promoted_object?: Record<string, unknown>;
+  destination_type?: string;
+  dsa_beneficiary?: string;
+  dsa_payor?: string;
   start_time?: string;
   end_time?: string;
   targeting?: Record<string, unknown>;

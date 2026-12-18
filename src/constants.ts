@@ -15,10 +15,10 @@ export const IG_MEDIA_FIELDS =
   "id,media_type,media_product_type,media_url,thumbnail_url,permalink,caption,like_count,comments_count,timestamp";
 
 export const CAMPAIGN_FIELDS =
-  "id,name,objective,status,effective_status,budget_remaining,daily_budget,lifetime_budget,start_time,stop_time,created_time,updated_time";
+  "id,name,objective,status,effective_status,budget_remaining,daily_budget,lifetime_budget,bid_strategy,start_time,stop_time,created_time,updated_time";
 
 export const ADSET_FIELDS =
-  "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,budget_remaining,billing_event,optimization_goal,start_time,end_time,targeting,created_time";
+  "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,budget_remaining,billing_event,optimization_goal,bid_strategy,promoted_object,destination_type,dsa_beneficiary,dsa_payor,start_time,end_time,targeting,created_time";
 
 export const AD_FIELDS =
   "id,name,adset_id,campaign_id,status,effective_status,creative,created_time,updated_time,preview_shareable_link";
