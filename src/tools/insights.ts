@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { MetaApiClient } from "../services/api.js";
-import { errorResult, truncate, formatNumber, ResponseFormatSchema } from "../services/utils.js";
+import { errorResult, truncate, truncateField, formatNumber, ResponseFormatSchema } from "../services/utils.js";
 import { INSIGHT_FIELDS } from "../constants.js";
 import { InsightData, MetaPaginatedResponse } from "../types.js";
 
@@ -816,6 +816,105 @@ Args:
           lines.push(`- ${arrow} **${a.date}** ${a.entity} — ${a.metric}: ${formatNumber(String(Math.round(a.value)))} vs median ${formatNumber(String(Math.round(a.median)))} (${a.deviation_pct > 0 ? "+" : ""}${a.deviation_pct}%)`);
         }
         return { content: [{ type: "text", text: truncate(lines.join("\n"), "insights anomalies") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Auction Rankings ──────────────────────────────────────────────────────
+  server.registerTool(
+    "meta_get_auction_rankings",
+    {
+      title: "Get Auction Rankings",
+      description: `Gets ad relevance diagnostics — quality, engagement rate, and conversion rate rankings — for ads in the period.
+
+Rankings compare each ad against others competing in the same auctions: ABOVE_AVERAGE / AVERAGE / BELOW_AVERAGE / ABOVE_AVERAGE_35 etc. Low rankings mean the ad is losing auctions on relevance or engagement, hurting delivery and cost.
+
+Args:
+  - ad_account_id (string, optional): All ads in account
+  - campaign_id / adset_id / ad_id (string, optional): Scope to one entity
+  - date_preset (string): Date range preset (default: last_30d)
+  - since / until (string, optional): Custom date range YYYY-MM-DD`,
+      inputSchema: z
+        .object({
+          ad_account_id: z.string().optional(),
+          campaign_id: z.string().optional(),
+          adset_id: z.string().optional(),
+          ad_id: z.string().optional(),
+          date_preset: DatePresetSchema,
+          since: z.string().optional(),
+          until: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ ad_account_id, campaign_id, adset_id, ad_id, date_preset, since, until, response_format }) => {
+      try {
+        const parentId = ad_id ?? adset_id ?? campaign_id ?? ad_account_id;
+        if (!parentId) {
+          return {
+            content: [{ type: "text", text: "Error: Provide ad_id, adset_id, campaign_id, or ad_account_id." }],
+            isError: true,
+          };
+        }
+
+        const params: Record<string, unknown> = {
+          fields:
+            "date_start,ad_id,ad_name,impressions,spend,quality_ranking,engagement_rate_ranking,conversion_rate_ranking",
+          level: "ad",
+          limit: 200,
+        };
+        if (since && until) {
+          params.time_range = { since, until };
+        } else {
+          params.date_preset = date_preset;
+        }
+
+        const data = await client.get<MetaPaginatedResponse<InsightData & { ad_id?: string; ad_name?: string }>>(
+          `/${parentId}/insights`,
+          params
+        );
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No ad-level insights found for the specified period." }] };
+        }
+
+        // Keep the most recent row per ad
+        const latest = new Map<string, InsightData & { ad_id?: string; ad_name?: string }>();
+        for (const row of data.data) {
+          const key = row.ad_id ?? "unknown";
+          const prev = latest.get(key);
+          if (!prev || row.date_start > prev.date_start) latest.set(key, row);
+        }
+        const rows = [...latest.values()].sort(
+          (a, b) => parseFloat(b.spend ?? "0") - parseFloat(a.spend ?? "0")
+        );
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
+        }
+
+        const rankLabel = (v?: string) => {
+          if (!v) return "—";
+          return v.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+        };
+        const lines = [`# Auction Rankings (${rows.length} ads)`, ""];
+        lines.push("| Ad | Quality | Engagement | Conversion | Spend |");
+        lines.push("|---|---|---|---|---|");
+        for (const r of rows) {
+          lines.push(
+            `| ${truncateField(r.ad_name ?? r.ad_id ?? "?", 40)} | ${rankLabel(r.quality_ranking)} | ${rankLabel(r.engagement_rate_ranking)} | ${rankLabel(r.conversion_rate_ranking)} | ${r.spend ?? "0"} |`
+          );
+        }
+        lines.push("");
+        lines.push("Rankings: ABOVE_AVERAGE > AVERAGE > BELOW_AVERAGE. BELOW_AVERAGE on conversion rate usually means the post-click experience doesn't match the ad promise.");
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "auction rankings") }] };
       } catch (error) {
         return errorResult(error);
       }
