@@ -96,7 +96,7 @@ describe("MCP Server Integration", () => {
     const tools = (response as any).result?.tools;
     expect(tools).toBeDefined();
     expect(Array.isArray(tools)).toBe(true);
-    expect(tools.length).toBe(245);
+    expect(tools.length).toBe(247);
 
     // Verify key tools exist
     const names = tools.map((t: any) => t.name);
@@ -115,6 +115,8 @@ describe("MCP Server Integration", () => {
     expect(names).toContain("meta_schedule_facebook_story");
     expect(names).toContain("meta_list_scheduled_content");
     expect(names).toContain("meta_cancel_scheduled_content");
+    expect(names).toContain("meta_get_advertiser_context");
+    expect(names).toContain("meta_check_experiment_eligibility");
   });
 
   it("returns helpful error when calling tool without token", async () => {
