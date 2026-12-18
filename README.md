@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <code>209 tools</code> &bull;
+  <code>247 tools</code> &bull;
   <code>7 platforms</code> &bull;
   <code>Graph API v26.0</code>
 </p>
@@ -27,7 +27,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
-  <a href="#complete-tool-reference">All 209 Tools</a> &bull;
+  <a href="#complete-tool-reference">All 247 Tools</a> &bull;
   <a href="#configuration">Configuration</a> &bull;
   <a href="#architecture">Architecture</a>
 </p>
@@ -60,7 +60,7 @@ Add to your MCP client config:
 }
 ```
 
-That's it. Your AI assistant now has access to 209 Meta tools.
+That's it. Your AI assistant now has access to 247 Meta tools.
 
 > Need a token? Go to the [Graph API Explorer](https://developers.facebook.com/tools/explorer), select your app, and generate one. See [Configuration](#configuration) for details.
 
@@ -339,7 +339,7 @@ Full Instagram Business API — publishing, DMs, broadcast channels, engagement,
 | `meta_send_broadcast_channel_message` | Send a message to a broadcast channel |
 | `meta_create_broadcast_channel_poll` | Create a poll in a broadcast channel |
 
-### Ads Manager — 65 tools
+### Ads Manager — 80 tools
 
 Complete ad campaign lifecycle — create, optimize, test, analyze, and automate. Includes Advantage+ migration, A/B testing, and comprehensive pixel management.
 
@@ -347,6 +347,7 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 |:---|:---|
 | `meta_list_ad_accounts` | List ad accounts you have access to |
 | `meta_get_ad_account` | Get ad account details (status, currency, spend cap, balance) |
+| `meta_get_opportunity_score` | Get the account's optimization opportunity score and recommendations |
 | `meta_list_ad_studies` | List ad studies (A/B tests) for an ad account |
 | `meta_list_campaigns` | List campaigns with status filtering and pagination |
 | `meta_get_campaign` | Get a single campaign's full details |
@@ -357,6 +358,9 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_update_campaign` | Update campaign name, status, budget, or migrate to Advantage+ |
 | `meta_delete_campaign` | Delete a campaign |
 | `meta_migrate_campaign_to_advantage_plus` | Migrate a campaign to Advantage+ Shopping (keeps campaign ID) |
+| `meta_create_budget_schedule` | Create a budget schedule (dayparting) for a campaign |
+| `meta_list_budget_schedules` | List budget schedules for a campaign |
+| `meta_delete_budget_schedule` | Delete a budget schedule |
 | `meta_list_adsets` | List ad sets with filtering |
 | `meta_get_adset` | Get a single ad set's targeting and budget details |
 | `meta_create_adset` | Create an ad set with targeting, budget, and placement_soft_opt_out |
@@ -370,12 +374,18 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_list_ad_creatives` | List ad creatives |
 | `meta_get_ad_creative` | Get a single creative's details |
 | `meta_create_ad_creative` | Create an ad creative with text, image, and link |
+| `meta_update_ad_creative` | Update an existing ad creative |
+| `meta_delete_ad_creative` | Delete an ad creative |
 | `meta_get_ad_preview` | Preview how an ad will appear in different placements |
 | `meta_get_ad_rule` | Get details for a specific automated ad rule |
 | `meta_get_ad_account_users` | List users with access to the ad account |
+| `meta_list_business_users` | List people and system users in a business portfolio with roles |
 | `meta_upload_ad_image` | Upload an image for use in ad creatives |
 | `meta_list_ad_images` | List previously uploaded ad images |
 | `meta_upload_ad_video` | Upload a video for use in ad creatives |
+| `meta_start_video_upload` | Start a resumable chunked video upload session |
+| `meta_upload_video_chunk` | Upload a chunk of a video file (base64) |
+| `meta_finish_video_upload` | Finish a chunked video upload |
 | `meta_list_ad_videos` | List previously uploaded ad videos |
 | `meta_search_targeting_interests` | Search for interest-based targeting options |
 | `meta_search_targeting_geolocations` | Search for location-based targeting (countries, cities, zips) |
@@ -409,6 +419,11 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_create_ad_study` | Create an A/B test to compare campaigns or ad sets |
 | `meta_get_ad_studies` | List A/B tests for an ad account |
 | `meta_get_ad_study_results` | Get A/B test results with winner and confidence level |
+| `meta_get_ad_study` | Get details for a single A/B test (ad study) |
+| `meta_update_ad_study` | Update an A/B test's name or description |
+| `meta_check_experiment_eligibility` | Check whether campaigns/ad sets can run A/B tests or holdouts |
+| `meta_get_ad_errors` | Get delivery errors and policy issues for ads |
+| `meta_boost_instagram_post` | Boost an existing Instagram post as an ad |
 | `meta_send_offline_event` | Send an offline conversion event for in-store purchases, phone orders, or other offline conversions |
 
 ### Threads — 22 tools
@@ -440,22 +455,39 @@ Full Threads API — publishing with GIFs, reply controls, location tagging, and
 | `threads_get_user_insights` | Get account-level metrics with demographic breakdowns |
 | `threads_check_rate_limits` | Check your current publishing rate limit status |
 
-### Commerce — 10 tools
+### Commerce — 27 tools
 
-Product catalog management for Facebook and Instagram shops.
+Product catalog management for Facebook and Instagram shops — catalogs, feeds, product sets, feed rules, and bulk item validation.
 
 | Tool | Description |
 |:---|:---|
 | `meta_list_product_catalogs` | List product catalogs for a business |
 | `meta_get_product_catalog` | Get catalog details and product count |
+| `meta_create_product_catalog` | Create a product catalog |
+| `meta_update_product_catalog` | Update catalog name, vertical, or other settings |
 | `meta_list_products` | List products in a catalog with filtering |
 | `meta_get_product` | Get a single product's full details |
 | `meta_create_product` | Add a product to a catalog |
-| `meta_create_product_feed` | Create a product feed to automatically sync products from a URL |
 | `meta_update_product` | Update product details (name, price, availability, etc.) |
 | `meta_delete_product` | Delete a product from a catalog |
+| `meta_batch_catalog_items` | Batch-create or validate catalog items via items_batch |
 | `meta_list_product_feeds` | List product feeds for a catalog |
+| `meta_create_product_feed` | Create a product feed to automatically sync products from a URL |
+| `meta_update_product_feed` | Update a product feed (URL, schedule) |
+| `meta_delete_product_feed` | Delete a product feed |
+| `meta_list_feed_uploads` | List upload history for a product feed |
+| `meta_trigger_feed_upload` | Trigger an immediate feed upload |
+| `meta_list_catalog_data_sources` | List data sources connected to a catalog |
+| `meta_get_catalog_diagnostics` | Get catalog diagnostics and item issues |
 | `meta_list_product_sets` | List product sets (subgroups) in a catalog |
+| `meta_create_product_set` | Create a product set with filters |
+| `meta_update_product_set` | Update a product set's name or filters |
+| `meta_delete_product_set` | Delete a product set |
+| `meta_list_product_set_products` | List products belonging to a product set |
+| `meta_list_feed_rules` | List feed rules (column mappings) for a product feed |
+| `meta_create_feed_rule` | Create a feed rule (attribute mapping, value mapping, case, fallback, regex) |
+| `meta_update_feed_rule` | Update a feed rule |
+| `meta_delete_feed_rule` | Delete a feed rule |
 
 ### Conversions API — 2 tools
 
@@ -466,7 +498,7 @@ Server-side event tracking for conversion optimization.
 | `meta_send_conversion_event` | Send a server-side conversion event (Purchase, Lead, etc.) to a pixel |
 | `meta_test_conversion_events` | Test CAPI setup without affecting production data |
 
-### Audiences — 5 tools
+### Audiences — 7 tools
 
 Custom and lookalike audience management for ad targeting.
 
@@ -475,12 +507,14 @@ Custom and lookalike audience management for ad targeting.
 | `meta_list_custom_audiences` | List custom audiences in an ad account |
 | `meta_get_custom_audience` | Get audience details (size, delivery status) |
 | `meta_create_custom_audience` | Create a custom audience |
+| `meta_update_custom_audience` | Update audience name, description, or status |
+| `meta_upload_custom_audience_users` | Upload hashed user records to a custom audience |
 | `meta_create_lookalike_audience` | Create a lookalike audience from a source audience |
 | `meta_delete_custom_audience` | Delete a custom audience |
 
-### Insights — 4 tools
+### Insights — 8 tools
 
-Performance analytics across the ad hierarchy with 37 metrics, 15 date presets, and 8 breakdown dimensions.
+Performance analytics across the ad hierarchy with 37 metrics, 15 date presets, and 8 breakdown dimensions — plus trend, anomaly, auction ranking, and account-context analysis.
 
 | Tool | Description |
 |:---|:---|
@@ -488,6 +522,10 @@ Performance analytics across the ad hierarchy with 37 metrics, 15 date presets, 
 | `meta_get_campaign_insights` | Per-campaign performance with the same comprehensive metrics |
 | `meta_get_adset_insights` | Per-ad-set performance |
 | `meta_get_ad_insights` | Per-ad performance |
+| `meta_get_performance_trend` | Time-series trend per entity — improving/stable/declining verdicts on CPA, CTR, results |
+| `meta_get_insights_anomalies` | Flags days where metrics deviate significantly from the period median |
+| `meta_get_auction_rankings` | Quality, engagement rate, and conversion rate rankings per ad |
+| `meta_get_advertiser_context` | Account overview — headline metrics, funnel stages, per-objective campaign breakdown |
 
 ### Charts — 2 tools
 
@@ -534,6 +572,7 @@ Persistent scheduler for content Meta cannot schedule natively (requires `META_S
 | `META_SCHEDULER` | No | unset | Set to `1` to enable the persistent content scheduler (Instagram posts/reels/carousels/stories and Facebook Page stories — media Meta cannot schedule natively). See [Content Scheduler](#content-scheduler). |
 | `META_SCHEDULER_DIR` | No | `~/.local/state/meta-mcp-server` | Directory for scheduler job files and locks. |
 | `META_SCHEDULER_GRACE_SECONDS` | No | `3600` | How late a job may be picked up before it is marked `missed` instead of published. |
+| `META_TOOLSETS` | No | all | Comma-separated allowlist of toolsets to register (e.g. `pages,utility`). Valid: `pages`, `instagram`, `threads`, `ads`, `audiences`, `insights`, `ad_library`, `conversions`, `utility`, `charts`, `commerce`, `scheduling`. Unknown names are ignored with a warning. |
 
 ### 1. Create a Meta App
 
@@ -717,12 +756,12 @@ src/
 └── tools/
     ├── pages.ts          55 Facebook Page tools
     ├── instagram.ts      37 Instagram tools
-    ├── ads.ts            65 Ads Manager tools
+    ├── ads.ts            80 Ads Manager tools
     ├── threads.ts        22 Threads tools
-    ├── commerce.ts       10 Commerce/Catalog tools
+    ├── commerce.ts       27 Commerce/Catalog tools
     ├── conversions.ts     2 Conversions API tools
-    ├── audiences.ts       5 Audience tools
-    ├── insights.ts        4 Insight tools
+    ├── audiences.ts       7 Audience tools
+    ├── insights.ts        8 Insight tools
     ├── charts.ts          2 Chart generation tools
     ├── ad_library.ts      1 Ad Library tool
     ├── utility.ts         2 Utility tools
