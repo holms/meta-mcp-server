@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { MetaApiClient } from "../services/api.js";
-import { errorResult, truncate, truncateField, formatNumber, formatDate, buildPaginationNote, ResponseFormatSchema } from "../services/utils.js";
+import { errorResult, truncate, truncateField, formatNumber, formatDate, buildPaginationNote, ResponseFormatSchema, jsonResult } from "../services/utils.js";
 import { IG_ACCOUNT_FIELDS, IG_MEDIA_FIELDS } from "../constants.js";
 import {
   InstagramAccount,
@@ -67,7 +67,7 @@ Returns: Instagram account IDs, usernames, follower counts. The account ID is ne
         }
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(accounts, null, 2) }] };
+          return jsonResult({ data: accounts });
         }
 
         const lines = [`# Instagram Business Accounts (${accounts.length})`, ""];

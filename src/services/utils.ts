@@ -140,3 +140,19 @@ export function buildPaginationNote(
   if (!afterCursor) return "";
   return `\n\n_Showing ${count} results. Pass \`after="${afterCursor}"\` to get the next page._`;
 }
+
+type DataEnvelope<T> = {
+  data?: T[];
+  paging?: unknown;
+};
+
+export function jsonResult(value: unknown): { content: Array<{ type: "text"; text: string }> } {
+  return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
+}
+
+export function jsonDataResult<T>(
+  response: DataEnvelope<T>,
+  data: T[] = response.data ?? []
+): { content: Array<{ type: "text"; text: string }> } {
+  return jsonResult({ ...response, data });
+}
