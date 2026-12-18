@@ -1,5 +1,49 @@
 import axios, { AxiosError } from "axios";
 import { GRAPH_API_BASE, THREADS_API_BASE } from "../constants.js";
+import { redactOutput } from "./redact.js";
+
+function removeAccessTokenFromUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    url.searchParams.delete("access_token");
+    return url.toString();
+  } catch {
+    return value
+      .replace(/([?&])access_token=[^&]*(&?)/gi, (_match, separator, followingSeparator) =>
+        followingSeparator ? separator : ""
+      )
+      .replace(/\?&/, "?")
+      .replace(/[?&]$/, "");
+  }
+}
+
+/**
+ * Graph and Threads responses copy the request's access_token into
+ * paging.next / paging.previous, including paging objects nested inside
+ * expanded fields (e.g. post comments). Strip it at every depth so tokens
+ * never leave this process.
+ */
+export function scrubPaging<T>(data: T): T {
+  const visit = (current: unknown, insidePaging = false): void => {
+    if (Array.isArray(current)) {
+      for (const item of current) visit(item, insidePaging);
+      return;
+    }
+    if (!current || typeof current !== "object") return;
+
+    const record = current as Record<string, unknown>;
+    for (const [key, child] of Object.entries(record)) {
+      if (insidePaging && (key === "next" || key === "previous") && typeof child === "string") {
+        record[key] = removeAccessTokenFromUrl(child);
+      } else {
+        visit(child, key === "paging");
+      }
+    }
+  };
+
+  visit(data);
+  return data;
+}
 
 /** Thrown for problems the caller must fix, such as a missing token or page grant. */
 export class MetaUserError extends Error {
@@ -36,7 +80,7 @@ export class MetaApiClient {
       params: { access_token: this.userToken, ...params },
       timeout: 30000,
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   async getWithToken<T>(
@@ -49,7 +93,7 @@ export class MetaApiClient {
       timeout: 30000,
     });
     try {
-      return (await request(token)).data as T;
+      return scrubPaging((await request(token)).data) as T;
     } catch (error) {
       const detail = (error as AxiosError<{ error?: { code?: number; error_subcode?: number } }>)?.response?.data?.error;
       const pages = [...this.pageTokenCache.entries()].filter(([, cached]) => cached === token);
@@ -67,7 +111,7 @@ export class MetaApiClient {
         if (this.pageTokenRefreshes.get(pageId) === refresh) this.pageTokenRefreshes.delete(pageId);
       }
       // Call the raw request once, not getWithToken, so a second error cannot recurse.
-      return (await request(freshToken)).data as T;
+      return scrubPaging((await request(freshToken)).data) as T;
     }
   }
 
@@ -114,7 +158,7 @@ export class MetaApiClient {
       timeout: 30000,
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   // Resumable-upload transfer step: POSTs to a Meta-provided rupload URL.
@@ -132,7 +176,7 @@ export class MetaApiClient {
         file_url: fileUrl,
       },
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   async delete<T>(
@@ -145,7 +189,7 @@ export class MetaApiClient {
       params: { access_token: token ?? this.userToken, ...params },
       timeout: 30000,
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   // Page token management
@@ -176,6 +220,15 @@ export class MetaApiClient {
     return this.pageTokenCache.size;
   }
 
+  /**
+   * Redact configured secrets (user, Threads, and cached page tokens) from
+   * anything headed for the MCP transport. Outgoing API requests are never
+   * passed through this.
+   */
+  sanitizeOutput<T>(message: T): T {
+    return redactOutput(message, [this.userToken, this.threadsToken, ...this.pageTokenCache.values()]);
+  }
+
   // Threads API methods (different base URL)
   requireThreadsToken(): string {
     if (!this.threadsToken) {
@@ -197,7 +250,7 @@ export class MetaApiClient {
       params: { access_token: token, ...params },
       timeout: 30000,
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   async threadsPost<T>(path: string, fields: Record<string, unknown> = {}): Promise<T> {
@@ -216,7 +269,7 @@ export class MetaApiClient {
       timeout: 30000,
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   async threadsDelete<T>(path: string): Promise<T> {
@@ -225,7 +278,7 @@ export class MetaApiClient {
       params: { access_token: token },
       timeout: 30000,
     });
-    return response.data as T;
+    return scrubPaging(response.data) as T;
   }
 
   /**

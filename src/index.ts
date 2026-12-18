@@ -24,6 +24,7 @@ import {
   initErrorReporting,
 } from "./error-reporting.js";
 import { instrumentToolErrors } from "./services/tool-errors.js";
+import { sanitizeTransport } from "./services/redact.js";
 
 const { version: VERSION } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -76,4 +77,7 @@ registerChartTools(server);
 registerCommerceTools(server, client);
 
 const transport = new StdioServerTransport();
+// Defense-in-depth: redact secrets from every outbound message, including
+// tool results and error text that may embed API URLs carrying tokens.
+sanitizeTransport(transport, client);
 await server.connect(transport);
