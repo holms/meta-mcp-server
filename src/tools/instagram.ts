@@ -10,6 +10,9 @@ import {
   MetaPaginatedResponse,
 } from "../types.js";
 
+const IG_MEDIA_CHILD_FIELDS = "id,media_type,media_url,permalink,thumbnail_url,timestamp,username";
+const IG_HASHTAG_MEDIA_FIELDS = "id,media_type,media_url,permalink,caption,like_count,comments_count,timestamp";
+
 export function registerInstagramTools(server: McpServer, client: MetaApiClient): void {
   // ─── List Instagram Accounts ──────────────────────────────────────────────
   server.registerTool(
@@ -922,7 +925,7 @@ Note: Limited to 30 unique hashtag searches per 7 days per IG account.`,
         // Step 1: Look up hashtag ID
         const hashtagResult = await client.get<{ data: Array<{ id: string }> }>(
           "/ig_hashtag_search",
-          { user_id: ig_account_id, q: hashtag }
+          { user_id: ig_account_id, q: hashtag, fields: "id,name" }
         );
 
         if (!hashtagResult.data?.length) {
@@ -934,7 +937,7 @@ Note: Limited to 30 unique hashtag searches per 7 days per IG account.`,
         // Step 2: Get media
         const data = await client.get<MetaPaginatedResponse<InstagramMedia>>(
           `/${hashtagId}/${edge}`,
-          { user_id: ig_account_id, fields: "id,media_type,media_url,permalink,caption,like_count,comments_count,timestamp", limit }
+          { user_id: ig_account_id, fields: IG_HASHTAG_MEDIA_FIELDS, limit }
         );
 
         if (!data.data?.length) {
@@ -1262,6 +1265,8 @@ Args:
       title: "Get Instagram Carousel Items",
       description: `Gets individual media items in a carousel/album post.
 
+Carousel children only expose a subset of the parent media fields, so this tool requests the child-safe fields only to avoid Meta's "Field is not available for Carousel children media" error.
+
 Args:
   - media_id (string): Carousel media ID`,
       inputSchema: z
@@ -1276,7 +1281,7 @@ Args:
       try {
         const data = await client.get<{ data: InstagramMedia[] }>(
           `/${media_id}/children`,
-          { fields: "id,media_type,media_url,thumbnail_url,timestamp" }
+          { fields: IG_MEDIA_CHILD_FIELDS }
         );
 
         if (!data.data?.length) {
