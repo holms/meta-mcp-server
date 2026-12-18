@@ -35,8 +35,8 @@ const BreakdownSchema = z
       "region",
       "device_platform",
       "publisher_platform",
+      "platform_position",
       "impression_device",
-      "placement",
     ])
   )
   .optional()
@@ -143,7 +143,7 @@ Args:
   - date_preset (string): Date range preset (default: last_30d)
   - since (string, optional): Custom start date YYYY-MM-DD (overrides date_preset)
   - until (string, optional): Custom end date YYYY-MM-DD
-  - breakdowns (string[], optional): Segment by age, gender, country, device_platform, placement, etc.
+  - breakdowns (string[], optional): Segment by age, gender, country, device_platform, platform_position, etc.
 
 Returns comprehensive metrics including:
   Performance: impressions, reach, clicks, spend, frequency, unique_clicks
