@@ -39,10 +39,10 @@ Open it logged in as a business admin, click accept. No API edge exists for acce
 
 Threads tools need `THREADS_ACCESS_TOKEN` — a **Threads user token** (graph.threads.net does not accept Facebook tokens, even ones carrying `threads_business_basic`). One token covers exactly one Threads account. Setup:
 
-1. The Threads account must **exist** — Threads profiles are separate from Instagram accounts and must be created at threads.com (log in with the Instagram account).
+1. The Threads profile must **exist** — it is separate from the Instagram account. **Warning — the web signup trap (verified December 2026):** threads.com login resolves identity through the shared Accounts Center, not the Instagram session. If you already have a personal Threads profile and the brand Instagram shares your Accounts Center, "Continue with Instagram `<brand>`" silently opens your *personal* Threads profile instead — even after logging out, even in a clean browser. The reliable path is the **Threads mobile app** on a phone where the brand account is logged into the Instagram app: profile icon → username at the top → **Add profile** → pick the brand Instagram → create a **public** profile.
 2. Dev portal → your app → Use cases → **Add use cases → "Access the Threads API"**.
 3. In the use case **Settings** tab you'll find the Threads app ID/secret and a **User Token Generator**: "generate long-lived access tokens for Threads Testers of this app".
-4. App roles → **Add People → Threads Tester** → enter the Threads username. The account must be **public**, and the invite must be accepted in that account's Threads settings (Apps and websites section).
+4. App roles → **Add People → Threads Tester** → enter the Threads username. The account must be **public**, and the invite must be accepted in that account's Threads settings (the mobile app again — profile → settings).
 5. Back in use case Settings, generate the long-lived token for the tester and set it as `THREADS_ACCESS_TOKEN`.
 
 Notes:
