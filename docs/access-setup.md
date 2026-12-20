@@ -1,0 +1,93 @@
+# Access setup — enabling gated Meta API features
+
+Several tools need one-time setup outside the API: permission grants, terms acceptance, or identity confirmation. This guide covers each gate, why it exists, and the exact steps. Verified December 2026 against a production Business portfolio.
+
+## Quick matrix
+
+| Feature | Gate | Effort | Where |
+|---|---|---|---|
+| Page/IG/ads basics (most tools) | System user token with the right scopes | 15 min, once | Business Settings |
+| Custom + lookalike audiences | Accept Custom Audience Terms | 1 click, once per ad account | Ads Manager UI |
+| Threads tools | Threads use case + tester + long-lived token | ~20 min per Threads account | Dev portal + threads.com |
+| Instagram/Story scheduling | `META_SCHEDULER=1` + persistent process | config only | your deployment |
+| Ad Library search | Personal ID confirmation | days (Meta review) | facebook.com/ID |
+| Saved audiences | `ads_management` advanced access | App Review | Dev portal |
+
+## 1. System user token scopes (fixes most "missing permission" errors)
+
+Many read/write failures are simply missing scopes on the token. The system user token is generated in **Business Settings → Users → System users → `<your user>` → Generate token**, scoped to your app.
+
+Worth knowing:
+
+- The permission list is fixed by the app's **use cases** — permissions that belong to configured use cases are pre-selected and locked. If a permission is missing from the picker entirely, check the app's use cases in the developer portal first.
+- **`pages_read_engagement` and `pages_read_user_content`** are required for reading posts, comments and tagged content. They were not historically pre-selected — regenerate the token if yours lacks them (`debug_token` shows the scopes).
+- Generating a token is a sensitive operation: Meta may require **SMS verification to a phone number on your personal Facebook account** (Accounts Center → Personal details → Contact info). If the number there is wrong or unreachable, fix it in Accounts Center first — the business verification phone is a different thing and is not used here.
+- Choose expiration deliberately: `Never` removes renewal maintenance; 60 days is Meta's recommendation. A non-expiring token in a env var or secret store is a real credential — treat it accordingly.
+- Reading a post object directly (`/{post_id}`) only works with a **page access token**, even when the system user token has `pages_read_engagement` — the server handles this internally by deriving page tokens from `meta_list_pages`.
+
+## 2. Custom Audience Terms (custom + lookalike audiences)
+
+`meta_create_custom_audience`, `meta_create_lookalike_audience` and `meta_upload_custom_audience_users` fail with error subcode **1870090** until someone accepts the terms once per ad account:
+
+```
+https://business.facebook.com/ads/manage/customaudiences/tos/?act=<AD_ACCOUNT_ID>
+```
+
+Open it logged in as a business admin, click accept. No API edge exists for acceptance. Takes effect immediately — no token regeneration needed.
+
+## 3. Threads tools
+
+Threads tools need `THREADS_ACCESS_TOKEN` — a **Threads user token** (graph.threads.net does not accept Facebook tokens, even ones carrying `threads_business_basic`). One token covers exactly one Threads account. Setup:
+
+1. The Threads account must **exist** — Threads profiles are separate from Instagram accounts and must be created at threads.com (log in with the Instagram account).
+2. Dev portal → your app → Use cases → **Add use cases → "Access the Threads API"**.
+3. In the use case **Settings** tab you'll find the Threads app ID/secret and a **User Token Generator**: "generate long-lived access tokens for Threads Testers of this app".
+4. App roles → **Add People → Threads Tester** → enter the Threads username. The account must be **public**, and the invite must be accepted in that account's Threads settings (Apps and websites section).
+5. Back in use case Settings, generate the long-lived token for the tester and set it as `THREADS_ACCESS_TOKEN`.
+
+Notes:
+
+- Long-lived Threads tokens last 60 days but are refreshable via the API before expiry.
+- The User Token Generator avoids the full OAuth dance (no redirect URI setup needed).
+- Only Threads accounts whose user can accept the tester invite are usable — for brand accounts you need login access to that Instagram/Threads identity.
+
+## 4. Scheduling Instagram posts and Stories (`META_SCHEDULER=1`)
+
+Meta has no native API scheduling for Instagram content or Facebook Stories. The server ships a persistent scheduler for those (FB feed posts schedule natively without it).
+
+- The scheduler runs in whichever server process has `META_SCHEDULER=1` — but a stdio server exits when the MCP client disconnects, so queued jobs would never publish.
+- Run a **persistent** instance alongside: `META_SCHEDULER=1 MCP_TRANSPORT=http MCP_HTTP_TOKEN=<32+ chars> node dist/index.js` (a launchd/systemd service works well). Jobs live in `META_SCHEDULER_DIR` (default `~/.local/state/meta-mcp-server`) and are shared across processes; a worker lock ensures only one process publishes.
+- Sessions over stdio can also have `META_SCHEDULER=1` so the scheduling tools are available interactively — jobs land in the same directory and the persistent process publishes them.
+- At-most-once semantics: if no process is alive at the scheduled time, the job becomes `missed` after `META_SCHEDULER_GRACE_SECONDS` (default 1h).
+
+## 5. Ad Library API (`meta_search_ad_library`)
+
+Requires error-2332002-level access beyond `ads_read`:
+
+1. **Confirm your identity and location** at `https://www.facebook.com/ID` — the same verification required to run ads about social issues/elections/politics. Involves re-authentication and personal ID review by Meta; **takes days** and cannot be automated.
+2. Have a developer account and an app (you already do, if you use this server).
+3. Access activates for the app once identity confirmation completes.
+
+Worth it for EU/Brazil/UK competitor research: all ads delivered there in the past year are searchable regardless of topic. Outside those regions, only social-issue/election/political ads are covered — for general competitor snooping elsewhere, use the manual [Ad Library](https://facebook.com/ads/library) website instead.
+
+## 6. Saved audiences (`meta_create_saved_audience`)
+
+POST to `/{ad_account}/saved_audiences` returns Graph error #3 "application does not have the capability" for apps on standard/development access. Reading (`meta_list_saved_audiences`) works. The likely resolution is **Advanced Access for `ads_management`** via App Review — if you need this, submit the permission for review in the developer portal. Workaround meanwhile: pass targeting specs inline at ad set creation (they're just JSON).
+
+## 7. App Review / access tiers — the umbrella fix
+
+Several remaining limits trace to the app's access tier. In the developer portal:
+
+- **App Review → Permissions and features** shows each permission's access level. "Ready for testing" = standard access, which works only for businesses that own the app. Managing assets owned by *other* businesses (e.g. client pages shared as partner assets works differently) may require advanced access.
+- The **Marketing API Access Tier** (development → standard) upgrades rate limits and some capabilities; it's requested through App Review as well.
+- `meta-devtools` MCP server (`devtools_app_review`, `devtools_marketing_api_diagnostics`) can inspect all of this programmatically — use it before guessing.
+
+## Permanently dead — no setup will help
+
+Removed from the server in v3.2 because Meta killed the underlying features for everyone:
+
+- **Facebook event writes** (`meta_create_event`) — New Pages experience has no event API. Use `browser-skills/fb-events` (browser automation) for creation; reading still works via `meta_get_page_events`.
+- **Visitor posts / page tabs** (`meta_get_visitor_posts`, `meta_get_page_tabs`) — error 200/2069033 "feature not available for the new Pages experience".
+- **Page fan demographics** — all metrics retired (see Meta's deprecated-metrics documentation for replacement insights endpoints).
+- **Instagram broadcast channels** (4 tools) — feature deprecated by Meta.
+- **Pixel deletion** (`meta_delete_pixel`) — pixels/datasets cannot be deleted at all, even in the Events Manager UI (confirmed against Meta documentation, 2026). Best practice: rename unused pixels (e.g. `zz-unused-…`) and remove access shares.

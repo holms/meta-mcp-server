@@ -11,11 +11,11 @@ Events are the highest-intent content a community page can post — they drive n
 
 ### ⚠️ Events can't be created via MCP — verified live
 
-Meta removed event writes from the Graph API for Pages on the New Pages experience, and the system-user token lacks `pages_manage_events`. `meta_create_event` fails. Reading works fine:
+Meta removed event writes from the Graph API for Pages on the New Pages experience — no permission restores them, so the write tool was removed from the server in v3.2. Reading works fine:
 
 | Works via MCP | Does NOT work via MCP |
 |---|---|
-| `meta_get_page_events` (`time_filter`: `upcoming`/`past`) | `meta_create_event` — dead |
+| `meta_get_page_events` (`time_filter`: `upcoming`/`past`) | Event creation — impossible via API, use browser skill |
 | All promo posts, scheduling, ads, insights | Edit/cancel event, Going/Interested counts (UI only) |
 
 **To create/edit/cancel an event:** hand off to the **`fb-events`** skill (`browser-skills/fb-events/`) — it drives the Meta Business Suite events UI in a logged-in browser, then verifies via `meta_get_page_events`. Once the event exists, everything below is MCP.

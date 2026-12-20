@@ -110,12 +110,6 @@ describe("remaining documented contracts", () => {
     expect(fields).toContain("media_url");
     expect(fields).toContain("permalink");
   });
-  it.each(["page_fans_city", "page_fans_country", "page_fans_gender_age", "page_fans_locale"])("explains retirement of %s without a doomed API call", async metric => {
-    const result = await call("meta_get_page_fan_demographics", { page_id: "p", metric });
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("retired");
-    expect(getWithToken).not.toHaveBeenCalled();
-  });
   it("reads Messenger profile envelope and renders greeting and nested ice breakers", async () => {
     getWithToken.mockResolvedValue({ data: [{ greeting: [{ locale: "default", text: "Hello" }], ice_breakers: [{ locale: "default", call_to_actions: [{ question: "Hours?", payload: "HOURS" }] }] }] });
     const result = await call("meta_get_page_automated_responses", { page_id: "p" });

@@ -68,6 +68,6 @@ Use this structure:
 - **Never store tokens** in the context file — only IDs and names.
 - If a tool errors with "page token not cached", call `meta_list_pages` again first.
 - **Capability check:** `meta_health_check` shows which optional integrations are configured. Threads tools need `THREADS_ACCESS_TOKEN`; the built-in scheduler needs `META_SCHEDULER=1` on a persistent process — note both in the context file's Conventions if the project needs them.
-- **Known-dead tools** (verified live, Dec 2026 — see `docs/tool-audit.md`): `meta_create_event`, `meta_get_visitor_posts`, `meta_get_page_tabs`, `meta_get_post`, `meta_get_page_tagged`, `meta_get_page_fan_demographics`, broadcast-channel tools, `meta_delete_ad_creative`, `meta_delete_pixel`. Don't plan workflows around them.
+- **Removed/dead tools** (verified live, Dec 2026 — see `docs/tool-audit.md`): event writes, visitor posts, page tabs, fan demographics, broadcast channels and pixel deletion are permanently dead and were removed from the server in v3.2. Feature gates (Threads token, Ad Library ID confirmation, custom-audience terms, saved audiences) are documented in `docs/access-setup.md`.
 - Re-run this skill when the user adds a page/account or says the context is outdated — update the file, don't append duplicates.
 - The file is project-local. For global defaults (e.g. "always Lithuanian + English"), note them in the Brand section.

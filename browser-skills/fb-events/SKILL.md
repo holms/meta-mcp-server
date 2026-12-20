@@ -9,7 +9,7 @@ description: Create, edit and manage Facebook Events on a Page via browser autom
 
 Meta deprecated event management via the Graph API for Pages on the New Pages experience (~Sept 2023). Verified live (Dec 2026):
 
-- `meta_create_event` — fails; the token also lacks the `pages_manage_events` permission.
+- Event writes — removed from the server in v3.2; Meta killed the events API for the New Pages experience entirely (no permission exists that would restore it).
 - `meta_get_page_events` — **works** (read-only). Use it to verify anything created in the UI and to audit upcoming/past events.
 
 So: **create/edit/cancel in the browser, verify and promote via MCP.**

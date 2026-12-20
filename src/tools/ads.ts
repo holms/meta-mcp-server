@@ -2201,31 +2201,6 @@ Args:
     }
   );
 
-  // ─── Delete Pixel ─────────────────────────────────────────────────────
-  server.registerTool(
-    "meta_delete_pixel",
-    {
-      title: "Delete Meta Pixel",
-      description: `Deletes a Meta Pixel.
-
-Args:
-  - pixel_id (string): Pixel ID to delete`,
-      inputSchema: z
-        .object({
-          pixel_id: z.string(),
-        })
-        .strict(),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-    },
-    async ({ pixel_id }) => {
-      try {
-        const result = await client.delete<{ success: boolean }>(`/${pixel_id}`);
-        return { content: [{ type: "text", text: result.success ? `Pixel \`${pixel_id}\` deleted.` : `Delete returned: ${JSON.stringify(result)}` }] };
-      } catch (error) {
-        return errorResult(error);
-      }
-    }
-  );
 
   // ─── Share Pixel ──────────────────────────────────────────────────────
   server.registerTool(
@@ -4508,24 +4483,9 @@ Args:
     },
     async ({ creative_id }) => {
       try {
-        const ads = await client.get<MetaPaginatedResponse<Ad>>(`/${creative_id}/ads`, {
-          fields: "id,name,effective_status",
-          limit: 100,
-        });
-        const inUse = (ads.data ?? []).filter(
-          (ad) => !["ARCHIVED", "DELETED"].includes(ad.effective_status ?? "")
-        );
-        if (inUse.length) {
-          const ids = inUse.map((ad) => `\`${ad.id}\` (${ad.name ?? "unnamed"})`).join(", ");
-          return {
-            content: [{
-              type: "text",
-              text: `Cannot delete creative \`${creative_id}\`: still used by ${inUse.length} active/paused ad(s): ${ids}. Archive or delete them first.`,
-            }],
-            isError: true,
-          };
-        }
-
+        // No pre-flight usage check: the `/{creative_id}/ads` edge was removed
+        // from the Graph API. The DELETE itself fails server-side when the
+        // creative is still referenced by live ads, which surfaces the error.
         const result = await client.delete<{ success: boolean }>(`/${creative_id}`);
         return {
           content: [{

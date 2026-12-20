@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <code>247 tools</code> &bull;
+  <code>238 tools</code> &bull;
   <code>7 platforms</code> &bull;
   <code>Graph API v26.0</code>
 </p>
@@ -27,7 +27,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
-  <a href="#complete-tool-reference">All 247 Tools</a> &bull;
+  <a href="#complete-tool-reference">All 238 Tools</a> &bull;
   <a href="#configuration">Configuration</a> &bull;
   <a href="#architecture">Architecture</a>
 </p>
@@ -60,7 +60,7 @@ Add to your MCP client config:
 }
 ```
 
-That's it. Your AI assistant now has access to 247 Meta tools.
+That's it. Your AI assistant now has access to 238 Meta tools.
 
 > Need a token? Go to the [Graph API Explorer](https://developers.facebook.com/tools/explorer), select your app, and generate one. See [Configuration](#configuration) for details.
 
@@ -100,7 +100,7 @@ Post to Facebook Pages (text, photo, video, Reels, Stories), Instagram (photos, 
 
 ### Manage engagement
 
-Read and reply to comments across platforms, hide inappropriate content without deleting it, manage Instagram DMs and broadcast channels, and set up automated responses for when you're away.
+Read and reply to comments across platforms, hide inappropriate content without deleting it, manage Instagram DMs, and set up automated responses for when you're away.
 
 ```
 > Show me unanswered Instagram DMs
@@ -176,15 +176,13 @@ Full product catalog management for Facebook and Instagram shops — add product
 
 ### Go live and broadcast
 
-Start Facebook Live video broadcasts for product launches and events, publish Stories for time-sensitive content, and reach your audience directly through Instagram broadcast channels with polls, links, and messages.
+Start Facebook Live video broadcasts for product launches and events, and publish Stories for time-sensitive content.
 
 ```
 > Start a live video on our Facebook page
-> Send a poll to our Instagram broadcast channel
 > Schedule a live stream for Friday at 2pm
 > Publish a story to Facebook with this photo
 > End the live broadcast
-> Send a product announcement to our broadcast channel
 > What live videos have we done this month?
 > What ads is our competitor running right now?
 ```
@@ -233,7 +231,7 @@ Debug tokens, check permissions, monitor rate limits, verify pixel health, and m
 
 ## Complete Tool Reference
 
-### Facebook Pages — 55 tools
+### Facebook Pages — 51 tools
 
 Everything a brand needs to manage their Facebook presence, messaging, and live broadcasts.
 
@@ -251,7 +249,6 @@ Everything a brand needs to manage their Facebook presence, messaging, and live 
 | `meta_get_published_posts` | Get published posts only |
 | `meta_get_scheduled_posts` | Get scheduled (unpublished) posts |
 | `meta_get_promotable_posts` | Get posts eligible for ad promotion |
-| `meta_get_visitor_posts` | Get posts made by visitors on the page |
 | `meta_get_post_comments` | Get comments on a post with pagination |
 | `meta_create_post_comment` | Create a new top-level comment on a post |
 | `meta_reply_post_comment` | Reply to a comment as the page |
@@ -267,17 +264,14 @@ Everything a brand needs to manage their Facebook presence, messaging, and live 
 | `meta_update_page` | Update page details (about, description, website, hours, username, category, address) |
 | `meta_update_page_picture` | Update page profile picture from URL |
 | `meta_update_page_cover` | Update page cover photo from URL or existing photo |
-| `meta_create_event` | Create a page event |
 | `meta_get_page_events` | List events (upcoming, past, or canceled) |
 | `meta_get_page_albums` | List page photo albums |
 | `meta_get_page_photos` | Get photos (uploaded or tagged) |
 | `meta_get_page_videos` | List page videos |
 | `meta_get_page_tagged` | Get posts where the page is tagged |
-| `meta_get_page_fan_demographics` | Follower breakdown by age, gender, and country |
 | `meta_get_page_ratings` | Get page reviews and star ratings |
 | `meta_get_page_locations` | Location info for multi-location businesses |
 | `meta_get_page_cta` | Get the page's call-to-action button configuration |
-| `meta_get_page_tabs` | List page tabs and their configuration |
 | `meta_get_page_picture` | Get page profile picture URL |
 | `meta_get_blocked_users` | List blocked users |
 | `meta_block_user` | Block or unblock a user |
@@ -295,9 +289,9 @@ Everything a brand needs to manage their Facebook presence, messaging, and live 
 | `meta_set_away_message` | Set the away/out-of-office message |
 | `meta_set_greeting` | Set the Messenger greeting text |
 
-### Instagram — 37 tools
+### Instagram — 33 tools
 
-Full Instagram Business API — publishing, DMs, broadcast channels, engagement, discovery, and analytics.
+Full Instagram Business API — publishing, DMs, engagement, discovery, and analytics.
 
 | Tool | Description |
 |:---|:---|
@@ -334,12 +328,8 @@ Full Instagram Business API — publishing, DMs, broadcast channels, engagement,
 | `meta_send_instagram_message` | Send a text DM |
 | `meta_send_instagram_media_message` | Send an image or link via DM |
 | `meta_get_instagram_available_catalogs` | List product catalogs available for Instagram Shopping on a professional account |
-| `meta_get_instagram_broadcast_channels` | List broadcast channels |
-| `meta_get_broadcast_channel_messages` | Get messages in a broadcast channel |
-| `meta_send_broadcast_channel_message` | Send a message to a broadcast channel |
-| `meta_create_broadcast_channel_poll` | Create a poll in a broadcast channel |
 
-### Ads Manager — 80 tools
+### Ads Manager — 79 tools
 
 Complete ad campaign lifecycle — create, optimize, test, analyze, and automate. Includes Advantage+ migration, A/B testing, and comprehensive pixel management.
 
@@ -402,7 +392,6 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_get_pixel` | Get pixel details (name, cookie status, matching fields) |
 | `meta_get_pixel_stats` | Get event volume stats over time (verify pixel is firing) |
 | `meta_update_pixel` | Update pixel settings (name, cookies, matching, data use) |
-| `meta_delete_pixel` | Delete a pixel |
 | `meta_share_pixel` | Share pixel access with another ad account |
 | `meta_list_custom_conversions` | List custom conversion events |
 | `meta_create_custom_conversion` | Create a custom conversion from pixel events |
@@ -558,6 +547,9 @@ Persistent scheduler for content Meta cannot schedule natively (requires `META_S
 ---
 
 ## Configuration
+
+> **Feature gates:** several tools need one-time setup outside the API (custom-audience terms, Threads tokens, Ad Library identity confirmation, scheduler deployment). See **[docs/access-setup.md](docs/access-setup.md)** for the exact steps, and **[docs/tool-audit.md](docs/tool-audit.md)** for the live-verified status of every tool.
+
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
@@ -788,7 +780,7 @@ Targets **Meta Graph API v26.0** (default; override with the `META_GRAPH_API_VER
 | API | Status |
 |:---|:---|
 | Facebook Pages API | **Comprehensive** — posts, comments, messaging, insights, events, media, Stories, Reels, Live Video, automated responses |
-| Instagram Graph API | **Comprehensive** — publishing, comments, DMs, broadcast channels, hashtags, business discovery, insights |
+| Instagram Graph API | **Comprehensive** — publishing, comments, DMs, hashtags, business discovery, insights |
 | Marketing API | **Comprehensive** — campaigns, ad sets, ads, creatives, targeting, audiences, pixels, CAPI, A/B testing, Advantage+ |
 | Threads API | **Comprehensive** — publishing (text, image, video, GIF, carousel, link), reply controls, location, insights |
 | Commerce API | **Supported** — product catalog CRUD, product sets |

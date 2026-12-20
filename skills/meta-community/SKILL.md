@@ -43,7 +43,7 @@ Keep auto-replies short, in brand voice, and always include "мы ответим
 ### Spam & safety
 
 - `meta_get_blocked_users` / `meta_block_user` — block repeat offenders.
-- Visitor posts & tags: `meta_get_visitor_posts` and `meta_get_page_tagged` are **dead** (deprecated for New Pages / missing `pages_read_engagement`) — check tagged content in the Page UI instead; hide/delete via `meta_delete_comment` / `meta_hide_comment` where possible.
+- Tagged posts: `meta_get_page_tagged` works (needs a token with `pages_read_engagement`; attachments aren't available on tagged posts). Visitor posts are gone for good — Meta removed the feature for New Pages, the tool was dropped from the server.
 - Mass-reporting or brigading → pause replies, document, escalate to human. Don't feed trolls.
 
 ### Report format
