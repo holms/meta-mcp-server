@@ -25,7 +25,7 @@ For true scheduling ("send me a report every Monday"), pair with a Devin schedul
 |---|---|
 | Page (organic) | `meta_get_page_insights` — reach, impressions, engagement, followers |
 | Post-level | `meta_get_post_insights`, `meta_get_post_reactions`, `meta_get_posts` for the post list |
-| Page audience | `meta_get_page_insights` follower metrics + `meta_get_instagram_account_insights` breakdowns — `meta_get_page_fan_demographics` is dead (all its metrics retired by Meta) |
+| Page audience | `meta_get_page_insights` follower metrics + `meta_get_instagram_account_insights` breakdowns — fan-demographics metrics were retired by Meta and the tool removed |
 | Instagram account | `meta_get_instagram_account_insights`, `meta_get_instagram_media_insights` per post/reel/story |
 | IG audience | `meta_get_instagram_user` fields + account insights breakdowns |
 | Ads account | `meta_get_account_insights` |

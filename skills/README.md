@@ -41,7 +41,7 @@ Every skill reads the same context file, so the agent knows your pages, IG accou
 
 ## Verified against the live API
 
-All skills were audited against the real Graph API (Dec 2026). Dead/gated/broken tools are documented per-skill and in **`docs/tool-audit.md`** — notably: Facebook Event *creation* is impossible via API (use `browser-skills/fb-events`), Threads needs `THREADS_ACCESS_TOKEN`, the scheduler needs `META_SCHEDULER=1`, and Ad Library needs a separate access grant.
+All skills were audited against the real Graph API (Dec 2026). Dead/gated tools are documented per-skill, in **`docs/tool-audit.md`**, and the setup steps for every gated feature are in **`docs/access-setup.md`** — notably: Facebook Event *creation* is impossible via API (use `browser-skills/fb-events`), Threads needs a per-account `THREADS_ACCESS_TOKEN`, IG/Story scheduling needs `META_SCHEDULER=1` on a persistent process, and Ad Library needs personal ID confirmation.
 
 ## Browser skills
 
@@ -57,4 +57,5 @@ All skills were audited against the real Graph API (Dec 2026). Dead/gated/broken
 ## Related
 
 - `docs/external-skills-survey.md` — survey of external Meta skill projects worth borrowing ideas from (API vs browser-based)
-- `docs/tool-audit.md` — live verification of all 247 tools: what works, what's dead, what's gated
+- `docs/tool-audit.md` — live verification of all tools: what works, what was removed as permanently dead, what's gated
+- `docs/access-setup.md` — how to enable every gated feature (tokens, terms, Threads, Ad Library, App Review)

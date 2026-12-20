@@ -6,6 +6,6 @@ Why these live separately from `skills/`: every skill in `skills/` works purely 
 
 | Skill | Covers | Why not MCP |
 |---|---|---|
-| `fb-events` | Create/edit/cancel Facebook Events, manage Going/Interested | Meta removed event management from the Graph API for New Pages; `meta_create_event` fails and the token lacks `pages_manage_events`. Reading events still works via MCP (`meta_get_page_events`). |
+| `fb-events` | Create/edit/cancel Facebook Events, manage Going/Interested | Meta removed event management from the Graph API for New Pages — the write tool was dropped from the server. Reading events still works via MCP (`meta_get_page_events`). |
 
 When a browser skill finishes a UI step, hand back to the MCP skills for everything else — promo posts, scheduling, ads, reporting all stay on the API path.

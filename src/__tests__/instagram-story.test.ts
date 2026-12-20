@@ -72,30 +72,3 @@ describe("meta_publish_instagram_story", () => {
   });
 });
 
-describe("broadcast channel deprecation stubs", () => {
-  const tools = new Map<string, any>();
-  const get = vi.fn();
-  const post = vi.fn();
-
-  beforeEach(() => {
-    tools.clear();
-    get.mockReset();
-    post.mockReset();
-    const server = { registerTool(name: string, config: any, run: any) { tools.set(name, { config, run }); } } as unknown as McpServer;
-    registerInstagramTools(server, { get, post } as unknown as MetaApiClient);
-  });
-
-  for (const name of ["meta_get_broadcast_channel_messages", "meta_send_broadcast_channel_message"]) {
-    it(`${name} returns IG_BROADCAST_CHANNELS_DEPRECATED without calling Meta`, async () => {
-      const tool = tools.get(name);
-      const args = name.includes("send")
-        ? { channel_id: "c1", message: "hi" }
-        : { channel_id: "c1" };
-      const result = await tool.run(tool.config.inputSchema.parse(args));
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain("IG_BROADCAST_CHANNELS_DEPRECATED");
-      expect(get).not.toHaveBeenCalled();
-      expect(post).not.toHaveBeenCalled();
-    });
-  }
-});

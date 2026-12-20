@@ -1663,7 +1663,10 @@ Args:
     async ({ page_id, limit, after, response_format }) => {
       try {
         const pageToken = client.requirePageToken(page_id);
-        const params: Record<string, unknown> = { fields: POST_FIELDS, limit };
+        // `attachments` on other users' tagged posts requires the Page
+        // Public Content Access feature (error #10 without it) — drop it.
+        const taggedFields = POST_FIELDS.replace(/,?attachments\b/, "");
+        const params: Record<string, unknown> = { fields: taggedFields, limit };
         if (after) params.after = after;
 
         const data = await client.getWithToken<MetaPaginatedResponse<MetaPost>>(
@@ -1698,33 +1701,6 @@ Args:
     }
   );
 
-  // ─── Get Page Fans / Followers ─────────────────────────────────────────
-  server.registerTool(
-    "meta_get_page_fan_demographics",
-    {
-      title: "Get Page Fan Demographics",
-      description: `Reports retirement of legacy Page fan demographic metrics. Meta retired all four accepted selectors. City/country alternatives are page_follows_city/page_follows_country; age/gender and locale have no documented replacement. No Graph API request is sent. Consult current Page Insights documentation for supported replacement metrics and periods.`,
-      inputSchema: z
-        .object({
-          page_id: z.string(),
-          metric: z
-            .enum(["page_fans_city", "page_fans_country", "page_fans_gender_age", "page_fans_locale"])
-            .default("page_fans_gender_age"),
-          response_format: ResponseFormatSchema,
-        })
-        .strict(),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-    },
-    async ({ metric }) => ({
-      content: [{ type: "text", text: `The ${metric} metric is retired. See https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics/ for replacements. No request was sent; verify a replacement's period before using meta_get_page_insights.` }],
-      isError: true,
-    })
-  );
 
   // ─── Get Post Reactions ────────────────────────────────────────────────
   server.registerTool(
@@ -1930,62 +1906,6 @@ Args:
     }
   );
 
-  // ─── Get Visitor Posts ─────────────────────────────────────────────────
-  server.registerTool(
-    "meta_get_visitor_posts",
-    {
-      title: "Get Visitor Posts",
-      description: `Gets posts published by visitors on the Facebook Page wall.
-
-Args:
-  - page_id (string): Facebook Page ID
-  - limit (number): Max results (1–100, default 20)`,
-      inputSchema: z
-        .object({
-          page_id: z.string(),
-          limit: z.number().int().min(1).max(100).default(20),
-          after: z.string().optional(),
-          response_format: ResponseFormatSchema,
-        })
-        .strict(),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    },
-    async ({ page_id, limit, after, response_format }) => {
-      try {
-        const pageToken = client.requirePageToken(page_id);
-        const params: Record<string, unknown> = { fields: POST_FIELDS, limit };
-        if (after) params.after = after;
-
-        const data = await client.getWithToken<MetaPaginatedResponse<MetaPost>>(
-          `/${page_id}/visitor_posts`,
-          pageToken,
-          params
-        );
-
-        if (!data.data?.length) {
-          return { content: [{ type: "text", text: "No visitor posts found." }] };
-        }
-
-        if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
-        }
-
-        const nextCursor = data.paging?.cursors?.after;
-        const lines = [`# Visitor Posts (${data.data.length})`, ""];
-        for (const post of data.data) {
-          lines.push(`## \`${post.id}\``);
-          lines.push(`- **From**: ${post.from?.name ?? "Unknown"}`);
-          lines.push(`- **Created**: ${formatDate(post.created_time)}`);
-          if (post.message) lines.push(`- **Message**: ${truncateField(post.message, 200)}`);
-          lines.push("");
-        }
-        if (nextCursor) lines.push(buildPaginationNote(data.data.length, nextCursor));
-        return { content: [{ type: "text", text: truncate(lines.join("\n"), "visitor posts") }] };
-      } catch (error) {
-        return errorResult(error);
-      }
-    }
-  );
 
   // ─── Get Published Posts ───────────────────────────────────────────────
   server.registerTool(
@@ -2126,53 +2046,6 @@ Args:
     }
   );
 
-  // ─── Get Page Tabs ─────────────────────────────────────────────────────
-  server.registerTool(
-    "meta_get_page_tabs",
-    {
-      title: "Get Page Tabs",
-      description: `Lists custom tabs on a Facebook Page.
-
-Args:
-  - page_id (string): Facebook Page ID`,
-      inputSchema: z
-        .object({
-          page_id: z.string(),
-          response_format: ResponseFormatSchema,
-        })
-        .strict(),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    },
-    async ({ page_id, response_format }) => {
-      try {
-        const pageToken = client.requirePageToken(page_id);
-        const data = await client.getWithToken<{ data: Array<{
-          id: string;
-          name: string;
-          link?: string;
-          position?: number;
-          is_permanent?: boolean;
-          application?: { id: string; name: string };
-        }> }>(`/${page_id}/tabs`, pageToken, {});
-
-        if (!data.data?.length) {
-          return { content: [{ type: "text", text: "No tabs found." }] };
-        }
-
-        if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
-        }
-
-        const lines = [`# Page Tabs (${data.data.length})`, ""];
-        for (const tab of data.data) {
-          lines.push(`- **${tab.name}** (\`${tab.id}\`)${tab.position !== undefined ? ` — Position: ${tab.position}` : ""}${tab.is_permanent ? " [permanent]" : ""}${tab.application ? ` | App: ${tab.application.name}` : ""}`);
-        }
-        return { content: [{ type: "text", text: lines.join("\n") }] };
-      } catch (error) {
-        return errorResult(error);
-      }
-    }
-  );
 
   // ─── Get Page Picture ──────────────────────────────────────────────────
   server.registerTool(
@@ -2235,13 +2108,22 @@ Args:
     },
     async ({ post_id, response_format }) => {
       try {
-        const data = await client.get<MetaPost & {
+        // Post object reads require pages_read_engagement, which Meta only
+        // honours on the page access token — the system user token itself
+        // gets error #10 even when the scope is present. Page post ids are
+        // "{page_id}_{post_id}", so the owning page is recoverable.
+        const pageId = post_id.includes("_") ? post_id.split("_")[0] : null;
+        const params = {
+          fields: POST_FIELDS + ",shares,likes.summary(true),comments.summary(true)",
+        };
+        type PostData = MetaPost & {
           shares?: { count: number };
           likes?: { summary: { total_count: number } };
           comments?: { summary: { total_count: number } };
-        }>(`/${post_id}`, {
-          fields: POST_FIELDS + ",shares,likes.summary(true),comments.summary(true)",
-        });
+        };
+        const data = pageId
+          ? await client.getWithToken<PostData>(`/${post_id}`, client.requirePageToken(pageId), params)
+          : await client.get<PostData>(`/${post_id}`, params);
 
         if (response_format === "json") {
           return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
@@ -2266,56 +2148,6 @@ Args:
     }
   );
 
-  // ─── Create Event ──────────────────────────────────────────────────────
-  server.registerTool(
-    "meta_create_event",
-    {
-      title: "Create Facebook Page Event",
-      description: `Creates an event on a Facebook Page.
-
-Args:
-  - page_id (string): Facebook Page ID
-  - name (string): Event name
-  - start_time (string): ISO 8601 datetime (e.g., 2024-06-15T18:00:00-0400)
-  - end_time (string, optional): ISO 8601 datetime
-  - description (string, optional): Event description
-  - place (string, optional): Location name
-  - ticket_uri (string, optional): Ticket URL`,
-      inputSchema: z
-        .object({
-          page_id: z.string(),
-          name: z.string().min(1),
-          start_time: z.string().describe("ISO 8601 datetime"),
-          end_time: z.string().optional(),
-          description: z.string().optional(),
-          place: z.string().optional(),
-          ticket_uri: z.string().url().optional(),
-          response_format: ResponseFormatSchema,
-        })
-        .strict(),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    },
-    async ({ page_id, name, start_time, end_time, description, place, ticket_uri, response_format }) => {
-      try {
-        const pageToken = client.requirePageToken(page_id);
-        const fields: Record<string, unknown> = { name, start_time };
-        if (end_time) fields.end_time = end_time;
-        if (description) fields.description = description;
-        if (place) fields.place = place;
-        if (ticket_uri) fields.ticket_uri = ticket_uri;
-
-        const result = await client.post<{ id: string }>(`/${page_id}/events`, fields, pageToken);
-
-        if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
-        }
-
-        return { content: [{ type: "text", text: `Event created.\n\n- **Event ID**: \`${result.id}\`\n- **Name**: ${name}` }] };
-      } catch (error) {
-        return errorResult(error);
-      }
-    }
-  );
 
   // ─── Get Page Locations ────────────────────────────────────────────────
   server.registerTool(
