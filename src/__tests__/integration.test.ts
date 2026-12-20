@@ -85,7 +85,7 @@ describe("MCP Server Integration", () => {
     expect((response as any).result.capabilities.tools).toBeDefined();
   });
 
-  it("lists all 238 tools via tools/list", async () => {
+  it("lists all 242 tools via tools/list", async () => {
     const response = await sendMcpRequest({
       jsonrpc: "2.0",
       id: 1,
@@ -96,13 +96,17 @@ describe("MCP Server Integration", () => {
     const tools = (response as any).result?.tools;
     expect(tools).toBeDefined();
     expect(Array.isArray(tools)).toBe(true);
-    expect(tools.length).toBe(238);
+    expect(tools.length).toBe(242);
 
     // Verify key tools exist
     const names = tools.map((t: any) => t.name);
     expect(names).toContain("meta_list_pages");
     expect(names).toContain("meta_publish_instagram_photo");
     expect(names).toContain("threads_publish_text");
+    expect(names).toContain("threads_lookup_profile");
+    expect(names).toContain("threads_lookup_profile_posts");
+    expect(names).toContain("threads_get_trending_topics");
+    expect(names).toContain("threads_get_trending_posts");
     expect(names).toContain("meta_search_ad_library");
     expect(names).toContain("meta_get_campaign");
     expect(names).toContain("meta_check_instagram_publishing_limit");

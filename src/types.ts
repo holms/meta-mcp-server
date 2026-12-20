@@ -262,3 +262,26 @@ export interface AdLibraryEntry {
   target_gender?: string;
   target_locations?: Array<{ name: string; type: string }>;
 }
+
+export interface ThreadsDiscoveredProfile {
+  username?: string;
+  name?: string;
+  profile_picture_url?: string;
+  biography?: string;
+  follower_count?: number;
+  likes_count?: number;
+  quotes_count?: number;
+  reposts_count?: number;
+  replies_count?: number;
+  is_verified?: boolean;
+}
+
+export interface ThreadsTrend {
+  title?: string;
+  description?: string;
+  trend_id?: string;
+}
+
+export interface ThreadsTrendsResponse {
+  trends?: ThreadsTrend[];
+}

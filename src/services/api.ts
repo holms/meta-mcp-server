@@ -102,12 +102,55 @@ export class MetaApiClient {
   private readonly pageTokenCache = new Map<string, string>();
   private readonly pageTokenRefreshes = new Map<string, Promise<string>>();
 
-  constructor(userToken: string, threadsToken?: string | (() => string | undefined), adLibraryToken?: string) {
+  constructor(
+    userToken: string,
+    threadsToken?: string | (() => string | undefined),
+    adLibraryToken?: string,
+    threadsAppCredentials?: { appId?: string; appSecret?: string }
+  ) {
     this.userToken = userToken;
     // A provider keeps long-running processes on the refreshed token when the
     // ThreadsTokenManager rotates it; a plain string is the static case.
     this.threadsTokenProvider = typeof threadsToken === "function" ? threadsToken : () => threadsToken;
     this.adLibraryToken = adLibraryToken;
+    this.threadsAppId = threadsAppCredentials?.appId;
+    this.threadsAppSecret = threadsAppCredentials?.appSecret;
+  }
+
+  private readonly threadsAppId: string | undefined;
+  private readonly threadsAppSecret: string | undefined;
+
+  /**
+   * Threads app access token for app-level APIs (trending topics, oEmbed).
+   * The documented inline form is `TH|<app id>|<app secret>` — no generation
+   * request needed.
+   */
+  threadsAppToken(): string | undefined {
+    if (!this.threadsAppId || !this.threadsAppSecret) return undefined;
+    return `TH|${this.threadsAppId}|${this.threadsAppSecret}`;
+  }
+
+  requireThreadsAppToken(): string {
+    const token = this.threadsAppToken();
+    if (!token) {
+      throw new MetaUserError(
+        "This endpoint needs a Threads app access token. " +
+          "Set THREADS_APP_ID and THREADS_APP_SECRET in your MCP config env " +
+          "(Threads app credentials from the app's use case Settings page)."
+      );
+    }
+    return token;
+  }
+
+  async threadsAppGet<T>(path: string, params: Record<string, unknown> = {}): Promise<T> {
+    const token = this.requireThreadsAppToken();
+    const response = await this.withRateLimitRetry(`GET ${path} (app)`, () =>
+      axios.get(`${THREADS_API_BASE}${path}`, {
+        params: { access_token: token, ...params },
+        timeout: 30000,
+      })
+    );
+    return scrubPaging(response.data) as T;
   }
 
   requireUserToken(): void {
@@ -345,7 +388,7 @@ export class MetaApiClient {
    * passed through this.
    */
   sanitizeOutput<T>(message: T): T {
-    return redactOutput(message, [this.userToken, this.threadsTokenProvider(), ...this.pageTokenCache.values()]);
+    return redactOutput(message, [this.userToken, this.threadsTokenProvider(), this.threadsAppSecret, ...this.pageTokenCache.values()]);
   }
 
   // Threads API methods (different base URL)

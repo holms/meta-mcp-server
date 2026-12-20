@@ -58,7 +58,15 @@ Before proposing targeting in `meta-ads`:
 
 Deliverable: 2-3 audience options with estimated reach + suggested test budget.
 
-### 4. Auction & competitive position
+### 4. Threads profile discovery & trends
+
+Free competitive/creator research on Threads — no ad account needed:
+
+- `threads_lookup_profile` / `threads_lookup_profile_posts` — any **public** Threads profile by exact username: follower count, 7-day engagement (likes/quotes/reposts), recent posts. Platform limits: 100+ followers required, 1,000 lookups/24h; until advanced access is approved only official Meta accounts (@meta, @threads, @instagram, @facebook) resolve — treat a permissions error on other usernames as "not yet unlocked", not a bug. Use for: sizing up creators before collabs, tracking competitor brand accounts, seeing what content formats earn quotes/reposts in the niche.
+- `threads_get_trending_topics` — current trending board per country (**only BR/JP/TW/US/VN exist** — there is no Lithuanian or global board; US is the default useful proxy). Uses the Threads **app** token, so `THREADS_APP_ID` + `THREADS_APP_SECRET` must be in the MCP config. Refresh at most hourly — the board doesn't change faster.
+- `threads_get_trending_posts` — top/recent posts for a `trend_id` (needs advanced access for the Trending Topics feature; basic access gets a permissions error). Use for: what angles/phrasing the winning posts on a trend use, before drafting our own take in `meta-content`.
+
+### 5. Auction & competitive position
 
 For live campaigns (see also `meta-ads` Phase 6):
 
@@ -66,7 +74,7 @@ For live campaigns (see also `meta-ads` Phase 6):
 - Low ranking + decent creative = audience/offer problem; low ranking + weak creative = creative problem
 - `meta_get_insights_anomalies` — did a competitor's surge coincide with our drop?
 
-### 5. Own-account archaeology
+### 6. Own-account archaeology
 
 - `meta_list_campaigns` → historical campaigns sorted by performance
 - `meta_get_ad_studies` / `meta_get_ad_study_results` — what past A/B tests proved

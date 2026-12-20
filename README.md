@@ -555,6 +555,8 @@ Persistent scheduler for content Meta cannot schedule natively (requires `META_S
 |----------|----------|---------|-------------|
 | `META_ACCESS_TOKEN` | Yes | None | Long-lived Meta Graph API token for Facebook Pages, Instagram, Ads Manager, Commerce, Conversions API, Audiences, Insights, and utility tools. |
 | `THREADS_ACCESS_TOKEN` | No | None | Threads API token. Required only for Threads publishing, replies, and insights tools. |
+| `THREADS_APP_ID` | No | None | Threads app ID (use case Settings). With `THREADS_APP_SECRET`, enables app-level APIs: trending topics. |
+| `THREADS_APP_SECRET` | No | None | Threads app secret. Only used server-side to compose the app token — never sent anywhere else. |
 | `META_AD_LIBRARY_TOKEN` | No | falls back to `META_ACCESS_TOKEN` | User access token for the Ad Library API. Meta rejects system user tokens on `/ads_archive` — see [docs/access-setup.md](docs/access-setup.md). |
 | `SENTRY_DSN` | No | None | Turns on optional error reporting to that Sentry project. See [Error reporting](#error-reporting). |
 | `META_GRAPH_API_VERSION` | No | `v26.0` | Graph API version override (e.g. `v24.0` for rollback). Must match `v<major>.<minor>`; invalid values fall back to the default with a warning on stderr. |

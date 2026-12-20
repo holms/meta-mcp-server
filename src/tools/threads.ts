@@ -3,7 +3,7 @@ import { z } from "zod";
 import { MetaApiClient } from "../services/api.js";
 import { errorResult, truncate, truncateField, formatNumber, formatDate, buildPaginationNote, ResponseFormatSchema } from "../services/utils.js";
 import { THREADS_PROFILE_FIELDS, THREADS_MEDIA_FIELDS } from "../constants.js";
-import { ThreadsProfile, ThreadsMedia, ThreadsReply, MetaPaginatedResponse } from "../types.js";
+import { ThreadsProfile, ThreadsMedia, ThreadsReply, ThreadsDiscoveredProfile, ThreadsTrendsResponse, MetaPaginatedResponse } from "../types.js";
 
 export function registerThreadsTools(server: McpServer, client: MetaApiClient): void {
   // ─── Get Threads Profile ──────────────────────────────────────────────────
@@ -146,6 +146,8 @@ Returns: Media ID of the published thread.`,
           quote_post_id: z.string().optional().describe("Thread ID to quote"),
           reply_control: z.enum(["everyone", "accounts_you_follow", "mentioned_only"]).optional().describe("Who can reply to this post"),
           location_id: z.string().optional().describe("Location ID to tag (from Facebook Places search)"),
+          share_to_ig_story: z.boolean().optional().describe("Also share this post to the linked Instagram account as a Story (requires threads_share_to_instagram permission and a linked IG account)"),
+          share_to_ig_story_dark_mode: z.boolean().optional().describe("Use dark mode for the Instagram Story — only applies with share_to_ig_story=true"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -156,13 +158,15 @@ Returns: Media ID of the published thread.`,
         openWorldHint: false,
       },
     },
-    async ({ threads_user_id, text, reply_to_id, quote_post_id, reply_control, location_id, response_format }) => {
+    async ({ threads_user_id, text, reply_to_id, quote_post_id, reply_control, location_id, share_to_ig_story, share_to_ig_story_dark_mode, response_format }) => {
       try {
         const fields: Record<string, unknown> = { media_type: "TEXT", text };
         if (reply_to_id) fields.reply_to_id = reply_to_id;
         if (quote_post_id) fields.quote_post_id = quote_post_id;
         if (reply_control) fields.reply_control = reply_control;
         if (location_id) fields.location_id = location_id;
+        if (share_to_ig_story) fields.crossreshare_to_ig = true;
+        if (share_to_ig_story && share_to_ig_story_dark_mode) fields.crossreshare_to_ig_dark_mode = true;
 
         const container = await client.threadsPost<{ id: string }>(
           `/${threads_user_id}/threads`,
@@ -205,6 +209,8 @@ Args:
           text: z.string().optional().describe("Caption text"),
           reply_control: z.enum(["everyone", "accounts_you_follow", "mentioned_only"]).optional().describe("Who can reply to this post"),
           location_id: z.string().optional().describe("Location ID to tag (from Facebook Places search)"),
+          share_to_ig_story: z.boolean().optional().describe("Also share this post to the linked Instagram account as a Story (requires threads_share_to_instagram permission and a linked IG account)"),
+          share_to_ig_story_dark_mode: z.boolean().optional().describe("Use dark mode for the Instagram Story — only applies with share_to_ig_story=true"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -215,12 +221,14 @@ Args:
         openWorldHint: false,
       },
     },
-    async ({ threads_user_id, image_url, text, reply_control, location_id, response_format }) => {
+    async ({ threads_user_id, image_url, text, reply_control, location_id, share_to_ig_story, share_to_ig_story_dark_mode, response_format }) => {
       try {
         const fields: Record<string, unknown> = { media_type: "IMAGE", image_url };
         if (text) fields.text = text;
         if (reply_control) fields.reply_control = reply_control;
         if (location_id) fields.location_id = location_id;
+        if (share_to_ig_story) fields.crossreshare_to_ig = true;
+        if (share_to_ig_story && share_to_ig_story_dark_mode) fields.crossreshare_to_ig_dark_mode = true;
 
         const container = await client.threadsPost<{ id: string }>(
           `/${threads_user_id}/threads`,
@@ -265,6 +273,8 @@ Note: Video processing may take time. Polls for up to 60 seconds.`,
           text: z.string().optional(),
           reply_control: z.enum(["everyone", "accounts_you_follow", "mentioned_only"]).optional().describe("Who can reply to this post"),
           location_id: z.string().optional().describe("Location ID to tag (from Facebook Places search)"),
+          share_to_ig_story: z.boolean().optional().describe("Also share this post to the linked Instagram account as a Story (requires threads_share_to_instagram permission and a linked IG account)"),
+          share_to_ig_story_dark_mode: z.boolean().optional().describe("Use dark mode for the Instagram Story — only applies with share_to_ig_story=true"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -275,12 +285,14 @@ Note: Video processing may take time. Polls for up to 60 seconds.`,
         openWorldHint: false,
       },
     },
-    async ({ threads_user_id, video_url, text, reply_control, location_id, response_format }) => {
+    async ({ threads_user_id, video_url, text, reply_control, location_id, share_to_ig_story, share_to_ig_story_dark_mode, response_format }) => {
       try {
         const fields: Record<string, unknown> = { media_type: "VIDEO", video_url };
         if (text) fields.text = text;
         if (reply_control) fields.reply_control = reply_control;
         if (location_id) fields.location_id = location_id;
+        if (share_to_ig_story) fields.crossreshare_to_ig = true;
+        if (share_to_ig_story && share_to_ig_story_dark_mode) fields.crossreshare_to_ig_dark_mode = true;
 
         const container = await client.threadsPost<{ id: string }>(
           `/${threads_user_id}/threads`,
@@ -347,6 +359,8 @@ Args:
             .max(20),
           text: z.string().optional(),
           reply_control: z.enum(["everyone", "accounts_you_follow", "mentioned_only"]).optional().describe("Who can reply to this post"),
+          share_to_ig_story: z.boolean().optional().describe("Also share this post to the linked Instagram account as a Story (requires threads_share_to_instagram permission and a linked IG account)"),
+          share_to_ig_story_dark_mode: z.boolean().optional().describe("Use dark mode for the Instagram Story — only applies with share_to_ig_story=true"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -357,7 +371,7 @@ Args:
         openWorldHint: false,
       },
     },
-    async ({ threads_user_id, items, text, reply_control, response_format }) => {
+    async ({ threads_user_id, items, text, reply_control, share_to_ig_story, share_to_ig_story_dark_mode, response_format }) => {
       try {
         // Step 1: Create all item containers in parallel
         const results = await Promise.allSettled(
@@ -414,6 +428,8 @@ Args:
         };
         if (text) carouselFields.text = text;
         if (reply_control) carouselFields.reply_control = reply_control;
+        if (share_to_ig_story) carouselFields.crossreshare_to_ig = true;
+        if (share_to_ig_story && share_to_ig_story_dark_mode) carouselFields.crossreshare_to_ig_dark_mode = true;
 
         const carousel = await client.threadsPost<{ id: string }>(
           `/${threads_user_id}/threads`,
@@ -1040,6 +1056,8 @@ Returns: Media ID of the published thread.`,
           text: z.string().optional().describe("Caption text"),
           reply_to_id: z.string().optional().describe("Thread ID to reply to"),
           reply_control: z.enum(["everyone", "accounts_you_follow", "mentioned_only"]).optional().describe("Who can reply to this post"),
+                    share_to_ig_story: z.boolean().optional().describe("Also share this post to the linked Instagram account as a Story (requires threads_share_to_instagram permission and a linked IG account)"),
+          share_to_ig_story_dark_mode: z.boolean().optional().describe("Use dark mode for the Instagram Story — only applies with share_to_ig_story=true"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
@@ -1050,12 +1068,14 @@ Returns: Media ID of the published thread.`,
         openWorldHint: false,
       },
     },
-    async ({ threads_user_id, gif_url, text, reply_to_id, reply_control, response_format }) => {
+    async ({ threads_user_id, gif_url, text, reply_to_id, reply_control, share_to_ig_story, share_to_ig_story_dark_mode, response_format }) => {
       try {
         const fields: Record<string, unknown> = { media_type: "IMAGE", image_url: gif_url };
         if (text) fields.text = text;
         if (reply_to_id) fields.reply_to_id = reply_to_id;
         if (reply_control) fields.reply_control = reply_control;
+        if (share_to_ig_story) fields.crossreshare_to_ig = true;
+        if (share_to_ig_story && share_to_ig_story_dark_mode) fields.crossreshare_to_ig_dark_mode = true;
 
         const container = await client.threadsPost<{ id: string }>(
           `/${threads_user_id}/threads`,
@@ -1097,15 +1117,19 @@ Args:
           text: z.string().min(1),
           link_attachment: z.string().url().describe("URL for link preview"),
           reply_control: z.enum(["everyone", "accounts_you_follow", "mentioned_only"]).optional().describe("Who can reply to this post"),
+                    share_to_ig_story: z.boolean().optional().describe("Also share this post to the linked Instagram account as a Story (requires threads_share_to_instagram permission and a linked IG account)"),
+          share_to_ig_story_dark_mode: z.boolean().optional().describe("Use dark mode for the Instagram Story — only applies with share_to_ig_story=true"),
           response_format: ResponseFormatSchema,
         })
         .strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ threads_user_id, text, link_attachment, reply_control, response_format }) => {
+    async ({ threads_user_id, text, link_attachment, reply_control, share_to_ig_story, share_to_ig_story_dark_mode, response_format }) => {
       try {
         const fields: Record<string, unknown> = { media_type: "TEXT", text, link_attachment };
         if (reply_control) fields.reply_control = reply_control;
+        if (share_to_ig_story) fields.crossreshare_to_ig = true;
+        if (share_to_ig_story && share_to_ig_story_dark_mode) fields.crossreshare_to_ig_dark_mode = true;
 
         const container = await client.threadsPost<{ id: string }>(
           `/${threads_user_id}/threads`,
@@ -1240,6 +1264,268 @@ Returns: User IDs, usernames, and profile pictures of followed accounts.`,
         }
         if (nextCursor) lines.push(buildPaginationNote(data.data.length, nextCursor));
         return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Look Up Public Profile (Profile Discovery API) ───────────────────────
+  server.registerTool(
+    "threads_lookup_profile",
+    {
+      title: "Look Up Public Threads Profile",
+      description: `Looks up any public Threads profile by exact username — no need for that user to authorize the app.
+
+Args:
+  - username (string): Exact Threads username, without @ (must match exactly)
+
+Returns: username, display name, bio, profile picture, follower count, 7-day likes/quotes/reposts counts, verification status.
+
+Limitations (Meta platform rules):
+  - Only public profiles with at least 100 followers
+  - Max 1,000 lookups per user per rolling 24 hours
+  - Until the app is approved for threads_profile_discovery advanced access, only official Meta accounts (@meta, @threads, @instagram, @facebook) can be looked up
+
+Requires: threads_profile_discovery permission.`,
+      inputSchema: z
+        .object({
+          username: z.string().min(1).describe("Exact Threads username, without @"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ username, response_format }) => {
+      try {
+        const clean = username.replace(/^@/, "");
+        const profile = await client.threadsGet<ThreadsDiscoveredProfile>("/profile_lookup", {
+          username: clean,
+          fields: "username,name,profile_picture_url,biography,follower_count,likes_count,quotes_count,reposts_count,replies_count,is_verified",
+        });
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(profile, null, 2) }] };
+        }
+
+        const lines = [
+          `# Threads Profile Lookup: @${profile.username ?? clean}`,
+          "",
+          profile.name ? `- **Name**: ${profile.name}` : "",
+          profile.is_verified ? `- **Verified**: yes` : "",
+          profile.biography ? `- **Bio**: ${profile.biography}` : "",
+          profile.follower_count !== undefined ? `- **Followers**: ${formatNumber(profile.follower_count)}` : "",
+          profile.likes_count !== undefined ? `- **Likes (7d)**: ${formatNumber(profile.likes_count)}` : "",
+          profile.quotes_count !== undefined ? `- **Quotes (7d)**: ${formatNumber(profile.quotes_count)}` : "",
+          profile.reposts_count !== undefined ? `- **Reposts (7d)**: ${formatNumber(profile.reposts_count)}` : "",
+          profile.profile_picture_url ? `- **Picture**: ${profile.profile_picture_url}` : "",
+        ].filter(Boolean);
+
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Look Up Public Profile Posts (Profile Discovery API) ────────────────
+  server.registerTool(
+    "threads_lookup_profile_posts",
+    {
+      title: "Look Up Public Profile Posts",
+      description: `Lists posts of any public Threads profile by exact username — no need for that user to authorize the app.
+
+Args:
+  - username (string): Exact Threads username, without @
+  - limit (number): Max results (1–100, default 20)
+  - since (string, optional): Start date YYYY-MM-DD
+  - until (string, optional): End date YYYY-MM-DD
+  - after (string, optional): Pagination cursor
+
+Limitations: same as threads_lookup_profile — public profiles with 100+ followers, 1,000 requests/24h, official Meta accounts only until advanced access is approved.
+
+Requires: threads_profile_discovery permission.`,
+      inputSchema: z
+        .object({
+          username: z.string().min(1).describe("Exact Threads username, without @"),
+          limit: z.number().int().min(1).max(100).default(20),
+          since: z.string().optional(),
+          until: z.string().optional(),
+          after: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ username, limit, since, until, after, response_format }) => {
+      try {
+        const clean = username.replace(/^@/, "");
+        const params: Record<string, unknown> = { username: clean, fields: THREADS_MEDIA_FIELDS, limit };
+        if (since) params.since = since;
+        if (until) params.until = until;
+        if (after) params.after = after;
+
+        const data = await client.threadsGet<MetaPaginatedResponse<ThreadsMedia>>("/profile_posts", params);
+
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: `No posts found for @${clean}.` }] };
+        }
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+
+        const nextCursor = data.paging?.cursors?.after;
+        const lines = [`# Posts by @${clean} (${data.data.length} shown)`, ""];
+        for (const post of data.data) {
+          lines.push(`## ${post.media_type ?? "TEXT"} \`${post.id}\``);
+          if (post.text) lines.push(`> ${truncateField(post.text, 200)}`);
+          if (post.timestamp) lines.push(`- **Posted**: ${formatDate(post.timestamp)}`);
+          if (post.permalink) lines.push(`- **Link**: ${post.permalink}`);
+          lines.push("");
+        }
+        if (nextCursor) lines.push(buildPaginationNote(data.data.length, nextCursor));
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "profile posts") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Trending Topics (Trending Topics API) ────────────────────────────────
+  server.registerTool(
+    "threads_get_trending_topics",
+    {
+      title: "Get Threads Trending Topics",
+      description: `Lists current trending topics on Threads for a country.
+
+Args:
+  - country_code (string): BR, JP, TW, US, or VN (only countries the API supports — there is no LT/global board)
+
+Returns: trend titles, descriptions, and trend IDs (pass a trend_id to threads_get_trending_posts).
+
+Notes:
+  - Uses the Threads APP token, not the user token — requires THREADS_APP_ID and THREADS_APP_SECRET env vars (Threads app credentials from use case Settings)
+  - Trends change at most once per hour — no point polling more often
+  - Meta forbids transferring or modifying trending data; display as-is
+
+Requires: Threads Trending Topics feature (basic access covers this endpoint).`,
+      inputSchema: z
+        .object({
+          country_code: z.enum(["BR", "JP", "TW", "US", "VN"]).describe("Country to fetch trends for"),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ country_code, response_format }) => {
+      try {
+        const data = await client.threadsAppGet<ThreadsTrendsResponse>("/trending_topics", { country_code });
+
+        if (!data.trends?.length) {
+          return { content: [{ type: "text", text: `No trending topics returned for ${country_code}.` }] };
+        }
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+
+        const lines = [`# Threads Trending Topics — ${country_code} (${data.trends.length})`, ""];
+        for (const trend of data.trends) {
+          lines.push(`## ${trend.title ?? "(untitled)"}`);
+          if (trend.description) lines.push(`> ${trend.description}`);
+          lines.push(`- **trend_id**: \`${trend.trend_id}\``);
+          lines.push("");
+        }
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  // ─── Trending Topic Posts (Trending Topics API) ──────────────────────────
+  server.registerTool(
+    "threads_get_trending_posts",
+    {
+      title: "Get Posts for a Trending Topic",
+      description: `Retrieves top or recent posts for a Threads trending topic.
+
+Args:
+  - trend_id (string): Trend ID from threads_get_trending_topics
+  - trending_post_type (string, optional): "top" or "recent" (default top)
+  - limit (number): Max results (1–100, default 20)
+
+Notes:
+  - Uses the Threads APP token — requires THREADS_APP_ID and THREADS_APP_SECRET env vars
+  - This endpoint requires ADVANCED access for the Threads Trending Topics feature; with basic access it returns a permissions error
+  - A trend's posts may become unavailable after it leaves the trending board
+
+Requires: Threads Trending Topics feature, advanced access.`,
+      inputSchema: z
+        .object({
+          trend_id: z.string().min(1).describe("Trend ID from threads_get_trending_topics"),
+          trending_post_type: z.enum(["top", "recent"]).default("top"),
+          limit: z.number().int().min(1).max(100).default(20),
+          after: z.string().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ trend_id, trending_post_type, limit, after, response_format }) => {
+      try {
+        const params: Record<string, unknown> = {
+          trending_post_type,
+          fields: "id,username,text,timestamp,media_type,media_url,gif_url,permalink,thumbnail_url,shortcode,is_quote_post",
+          limit,
+        };
+        if (after) params.after = after;
+
+        const data = await client.threadsAppGet<MetaPaginatedResponse<ThreadsMedia & { username?: string }>>(
+          `/${trend_id}/posts`,
+          params
+        );
+
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No posts found for this trend." }] };
+        }
+
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+
+        const nextCursor = data.paging?.cursors?.after;
+        const lines = [`# Trending Posts (${trending_post_type}) — ${data.data.length} shown`, ""];
+        for (const post of data.data) {
+          lines.push(`## @${post.username ?? "unknown"} — \`${post.id}\``);
+          if (post.text) lines.push(`> ${truncateField(post.text, 200)}`);
+          if (post.timestamp) lines.push(`- ${formatDate(post.timestamp)}`);
+          if (post.permalink) lines.push(`- ${post.permalink}`);
+          lines.push("");
+        }
+        if (nextCursor) lines.push(buildPaginationNote(data.data.length, nextCursor));
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "trending posts") }] };
       } catch (error) {
         return errorResult(error);
       }

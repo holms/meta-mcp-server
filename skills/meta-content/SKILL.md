@@ -47,6 +47,7 @@ For the full scheduling reference (windows, media rules, at-most-once semantics,
 
 - **FB + IG:** same visual, but caption rewritten per platform. Never identical text.
 - **Threads:** treat as a conversation — shorter, punchier, can link directly.
+- **Threads → IG Stories:** any `threads_publish_*` tool accepts `share_to_ig_story: true` (+ optional `share_to_ig_story_dark_mode`) — the thread is cross-shared as a Story on the user's *linked* Instagram account (the personal link in the Threads profile, NOT necessarily the business IG). Needs the `threads_share_to_instagram` permission; fails at container creation if no IG account is linked. Useful for announcements that should hit both audiences without a second manual post.
 - **Stories:** ephemeral teaser format (≤60s video for IG), no captions on FB/IG stories, use link stickers on IG.
 - **Reels:** `meta_publish_page_reel` (FB) and `meta_publish_instagram_reel` (IG) can share the same video file with different captions.
 

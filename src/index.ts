@@ -55,7 +55,10 @@ const threadsTokenManager = new ThreadsTokenManager(
 );
 threadsTokenManager.start();
 
-const client = new MetaApiClient(token, () => threadsTokenManager.getToken(), adLibraryToken);
+const client = new MetaApiClient(token, () => threadsTokenManager.getToken(), adLibraryToken, {
+  appId: process.env.THREADS_APP_ID,
+  appSecret: process.env.THREADS_APP_SECRET,
+});
 
 // Optional persistent scheduler for content Meta cannot schedule natively.
 // Runs in whichever process has META_SCHEDULER=1; the worker lock keeps a
