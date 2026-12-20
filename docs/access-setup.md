@@ -42,14 +42,27 @@ Threads tools need `THREADS_ACCESS_TOKEN` — a **Threads user token** (graph.th
 1. The Threads profile must **exist** — it is separate from the Instagram account. **Warning — the web signup trap (verified December 2026):** threads.com login resolves identity through the shared Accounts Center, not the Instagram session. If you already have a personal Threads profile and the brand Instagram shares your Accounts Center, "Continue with Instagram `<brand>`" silently opens your *personal* Threads profile instead — even after logging out, even in a clean browser. The reliable path is the **Threads mobile app** on a phone where the brand account is logged into the Instagram app: profile icon → username at the top → **Add profile** → pick the brand Instagram → create a **public** profile.
 2. Dev portal → your app → Use cases → **Add use cases → "Access the Threads API"**.
 3. In the use case **Settings** tab you'll find the Threads app ID/secret and a **User Token Generator**: "generate long-lived access tokens for Threads Testers of this app".
-4. App roles → **Add People → Threads Tester** → enter the Threads username. The account must be **public**, and the invite must be accepted in that account's Threads settings (the mobile app again — profile → settings).
-5. Back in use case Settings, generate the long-lived token for the tester and set it as `THREADS_ACCESS_TOKEN`.
+4. App roles → **Add People → Threads Tester** → enter the Threads username. The account must be **public** (verify in the Threads app: profile → menu → Privacy → "Private profile" OFF — web settings at `threads.com/settings/privacy` also show it), and the invite must be accepted in that account's Threads settings (the mobile app again — profile → settings → Website permissions → Invites).
+5. Now the token. **Warning — the User Token Generator is broken in practice (verified December 2026):** clicking "Generate Access Token" either dies with a generic "Sorry, something went wrong" or runs the consent flow and then fails at the final exchange, because its own callback `https://developers.facebook.com/threads/token_generator/oauth/` fails redirect_uri validation at the token-exchange step (OAuth error 191) — and Meta's validator will not accept that URL in your app's redirect whitelist. Use the manual OAuth flow below instead — it takes ~5 minutes once the tester invite is accepted.
+
+**Manual token flow (the one that works):**
+
+1. Use case Settings → **Redirect Callback URLs**: add a **real HTTPS URL you control** (e.g. `https://your-domain/`), then Save. Gotchas, all verified:
+   - The field is a **chip-input** — typing is not enough. Type the URL, wait for the suggestion dropdown, press **Enter** (or click the suggestion) so it becomes a chip, *then* Save. Verify by reloading the page — unsaved chips silently vanish.
+   - **`localhost` does not work.** The UI accepts `https://localhost/` and it persists, but the token exchange rejects it with OAuth error 191 even when it matches exactly — Meta's server-side validator effectively requires a real domain. This cost us hours; don't repeat it.
+   - Copy the final value exactly — exact string match is required at both the authorize and the exchange step.
+2. Log into threads.com in a browser **as the target Threads account** (check the profile link in the nav — the Accounts Center trap from step 1 applies here too).
+3. Open: `https://threads.net/oauth/authorize?client_id=<THREADS_APP_ID>&redirect_uri=<URL-encoded redirect URL>&scope=threads_basic,threads_content_publish,threads_manage_insights,threads_manage_replies,threads_read_replies&response_type=code`
+4. Click **Continue As `<account>`**. The browser redirects to `<redirect>/?code=...` — if nothing listens there the page errors, which is fine; the code is in the address bar.
+5. Exchange the code (single-use, ~10 min lifetime): `POST https://graph.threads.net/oauth/access_token` with `client_id`, `client_secret` (Threads app secret from use case Settings — revealing it requires your Facebook password), `grant_type=authorization_code`, the **exact same** `redirect_uri`, and the `code`.
+6. Exchange the short-lived token for a 60-day one: `GET https://graph.threads.net/access_token?grant_type=th_exchange_token&client_secret=<secret>&access_token=<short-lived>`.
+7. Set the result as `THREADS_ACCESS_TOKEN`. Verify with `GET https://graph.threads.net/v1.0/me?fields=id,username`.
 
 Notes:
 
-- Long-lived Threads tokens last 60 days but are refreshable via the API before expiry.
-- The User Token Generator avoids the full OAuth dance (no redirect URI setup needed).
+- Long-lived Threads tokens last 60 days but are refreshable before expiry via the same `th_exchange_token` endpoint.
 - Only Threads accounts whose user can accept the tester invite are usable — for brand accounts you need login access to that Instagram/Threads identity.
+- The token carries the scopes requested at authorize time — include every scope you'll need (see step 3); regenerating later means redoing the consent.
 
 ## 4. Scheduling Instagram posts and Stories (`META_SCHEDULER=1`)
 

@@ -42,7 +42,7 @@ These tools were deleted from the server entirely; no permission or setup will e
 
 | Tool(s) | Requirement |
 |---|---|
-| `threads_*` (all 18) | `THREADS_ACCESS_TOKEN` env var — a per-account Threads user token. FB tokens do not work on graph.threads.net at all (verified: "cannot parse access token"). Setup path: Threads use case on the app + Threads Tester role + User Token Generator — full steps in **`docs/access-setup.md`**. One token covers one Threads account; the account must exist and be public |
+| `threads_*` (all 18) | **Resolved** — `THREADS_ACCESS_TOKEN` deployed (60-day long-lived token, verified live: `threads_get_profile` returns the account). FB tokens do not work on graph.threads.net at all (verified: "cannot parse access token"). **The dev portal User Token Generator is broken in practice** — use the manual OAuth flow in **`docs/access-setup.md`** (key landmines documented there: chip-input redirect field, `localhost` rejected server-side, use a real domain). One token covers one Threads account; the account must exist and be public |
 | `meta_search_ad_library` | **Resolved** — works since v3.2 with `META_AD_LIBRARY_TOKEN` (non-expiring user token from the Access Token Tool; Meta rejects system user tokens on `/ads_archive` by design). Verified live: competitor ads returned. Setup in `docs/access-setup.md` |
 | `meta_create_saved_audience` | Graph error #3 on POST (GET works) — app access-tier limitation; likely needs `ads_management` advanced access via App Review. Workaround: pass targeting inline at ad set creation |
 | `meta_get_instagram_media_insights` | `impressions` metric rejected for media in Graph v22+ — use `reach`, `views`, `likes`, `comments`, `saved`, `shares`, `total_interactions` |
@@ -53,7 +53,6 @@ These tools were deleted from the server entirely; no permission or setup will e
 - **`meta_upload_ad_image`** — fixed in code: the tool now downloads the image server-side and uploads via the `bytes` parameter (the `url` parameter returns error #3 for this app tier). Verified live — returns a real image hash.
 - **Custom audiences** — terms accepted (one-time UI step); `meta_create_custom_audience` + get/delete verified end-to-end. `meta_create_lookalike_audience` verified against a live custom audience: the request is well-formed and reaches Meta's audience validation (rejects sources with fewer than 100 people in the target country — a legitimate Meta constraint, not a permission issue). Note CUSTOM subtype requires `customer_file_source`.
 - **Token regenerated with `pages_read_engagement` + `pages_read_user_content`** — non-expiring; `meta_get_post`/`meta_get_page_tagged` revived (with code fixes — see above).
-- **Threads use case added** to the app — token generation path ready; blocked only on the Threads profile existing.
 - **Ad cleanup** — unattached probe creatives `MCP-AUDIT-PROBE3/4-creative` deleted via direct API `DELETE /{creative_id}` (direct API deletes predate the v3.2 `meta_delete_ad_creative` fix — the tool itself works now).
 
 ## Verified quirks (working, but know this)
