@@ -54,7 +54,7 @@ When the scheduler isn't hosted, schedule a Devin session/automation to run at t
 
 ### Media rules
 
-- All media URLs must be **public HTTPS** and stay reachable until publish time — for assets hosted on `assets.otaku.lt` this is fine; Discord CDN links expire, re-fetch fresh URLs before scheduling.
+- All media URLs must be **public HTTPS** and stay reachable until publish time — use stable hosting you control; Discord CDN links expire, re-fetch fresh URLs before scheduling.
 - IG video stories: **≤60s** — split longer clips with `ffmpeg -ss/-t -c copy` first.
 - IG carousel: 2–10 items `{url, type: IMAGE|VIDEO}`.
 - IG REELS: `video_url` required; `share_to_feed` defaults true.

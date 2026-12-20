@@ -13,6 +13,7 @@ First release of the maintained continuation (`@holms/meta-mcp-server`), picking
 - **Page content**: `meta_publish_page_carousel` for multi-photo Facebook Page posts and `meta_get_page_stories` for reading Page stories (#9).
 - **Ad copy & validation**: `meta_copy_campaign`, `meta_copy_adset`, `meta_copy_ad` (`POST /{id}/copies` with deep-copy, status, rename, and scheduling options) and `validate_only` support on the three ad-creation tools (#15).
 - **HTTP transport**: opt-in Streamable HTTP mode (`MCP_TRANSPORT=http`) with bearer-token auth, `/healthz`, and DNS-rebinding protection — no new dependencies (#16).
+- **Threads token auto-refresh**: the server refreshes the 60-day long-lived Threads token before expiry (startup + daily check, 14-day window) via `th_refresh_token` and persists it in `<state dir>/threads-token.json` — the token chain renews itself without new consent and without needing the app secret.
 - **Content scheduler**: persistent scheduler (`META_SCHEDULER=1`) for content Meta cannot schedule natively — `meta_schedule_instagram_content`, `meta_schedule_facebook_story`, `meta_list_scheduled_content`, `meta_cancel_scheduled_content`. JSON job store with atomic writes, single-worker lock, at-most-once publishing semantics, and missed/uncertain job states. Publishing reuses the same Graph API flows as the interactive tools via the new shared `src/publish.ts` (#17).
 
 ### Fixed

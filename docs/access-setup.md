@@ -60,9 +60,9 @@ Threads tools need `THREADS_ACCESS_TOKEN` — a **Threads user token** (graph.th
 
 Notes:
 
-- Long-lived Threads tokens last 60 days but are refreshable before expiry via the same `th_exchange_token` endpoint.
+- Long-lived Threads tokens last 60 days. **The server refreshes them automatically**: on startup and daily it refreshes via `GET /refresh_access_token?grant_type=th_refresh_token` when under 14 days remain and persists the new token in `<META_SCHEDULER_DIR or ~/.local/state/meta-mcp-server>/threads-token.json` — the chain renews itself indefinitely with no new consent and no app secret (the refresh grant is self-authorizing). Caveat: refresh only works while the old token is still valid, so don't let it expire before the first server run with the token configured. Gotcha: `th_exchange_token` on `/access_token` is only for the initial short-lived → long-lived exchange — using it for refresh fails with error 452.
 - Only Threads accounts whose user can accept the tester invite are usable — for brand accounts you need login access to that Instagram/Threads identity.
-- The token carries the scopes requested at authorize time — include every scope you'll need (see step 3); regenerating later means redoing the consent.
+- The token carries the scopes requested at authorize time — include every scope you'll need (see step 3); regenerating later means redoing the consent. The full scope set for all `threads_*` tools: `threads_basic,threads_content_publish,threads_manage_insights,threads_manage_replies,threads_read_replies,threads_delete,threads_keyword_search,threads_manage_mentions,threads_profile_discovery,threads_location_tagging,threads_share_to_instagram`.
 
 ## 4. Scheduling Instagram posts and Stories (`META_SCHEDULER=1`)
 

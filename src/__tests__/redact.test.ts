@@ -132,7 +132,7 @@ describe("redactOutput", () => {
   });
 
   it("leaves ordinary text untouched", () => {
-    const text = "# Pages (1)\n\n## Otaku.lt (`123`)\n- **Fans**: 100";
+    const text = "# Pages (1)\n\n## Test Page (`123`)\n- **Fans**: 100";
     expect(redactOutput(text)).toBe(text);
   });
 });

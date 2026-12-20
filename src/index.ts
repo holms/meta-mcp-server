@@ -13,6 +13,9 @@ import {
 import { sanitizeTransport } from "./services/redact.js";
 import { startHttpServer } from "./http-server.js";
 import { startContentScheduler } from "./scheduler.js";
+import { ThreadsTokenManager } from "./services/threads-token.js";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 // Optional Sentry reporting; a no-op unless SENTRY_DSN is set.
 await initErrorReporting({ release: `meta-mcp-server@${SERVER_VERSION}` });
@@ -40,10 +43,19 @@ resolveApiKey("META_ACCESS_TOKEN", "op://Development/Meta Access Token/credentia
 resolveApiKey("THREADS_ACCESS_TOKEN", "op://Development/Threads Access Token/credential");
 
 const token = process.env.META_ACCESS_TOKEN ?? "";
-const threadsToken = process.env.THREADS_ACCESS_TOKEN;
 const adLibraryToken = process.env.META_AD_LIBRARY_TOKEN;
 
-const client = new MetaApiClient(token, threadsToken, adLibraryToken);
+// Threads long-lived tokens last 60 days. The manager refreshes the token
+// before expiry (no secret needed: th_refresh_token is self-authorizing) and
+// persists it in the state dir, so the chain renews itself indefinitely
+// without new consent.
+const threadsTokenManager = new ThreadsTokenManager(
+  process.env.THREADS_ACCESS_TOKEN,
+  process.env.META_SCHEDULER_DIR ?? join(homedir(), ".local", "state", "meta-mcp-server")
+);
+threadsTokenManager.start();
+
+const client = new MetaApiClient(token, () => threadsTokenManager.getToken(), adLibraryToken);
 
 // Optional persistent scheduler for content Meta cannot schedule natively.
 // Runs in whichever process has META_SCHEDULER=1; the worker lock keeps a

@@ -97,14 +97,16 @@ export class MetaApiClient {
   private static readonly RATE_LIMIT_RETRY_BACKOFF_MS = [2_000, 5_000, 10_000] as const;
 
   private readonly userToken: string;
-  private readonly threadsToken: string | undefined;
+  private readonly threadsTokenProvider: () => string | undefined;
   private readonly adLibraryToken: string | undefined;
   private readonly pageTokenCache = new Map<string, string>();
   private readonly pageTokenRefreshes = new Map<string, Promise<string>>();
 
-  constructor(userToken: string, threadsToken?: string, adLibraryToken?: string) {
+  constructor(userToken: string, threadsToken?: string | (() => string | undefined), adLibraryToken?: string) {
     this.userToken = userToken;
-    this.threadsToken = threadsToken;
+    // A provider keeps long-running processes on the refreshed token when the
+    // ThreadsTokenManager rotates it; a plain string is the static case.
+    this.threadsTokenProvider = typeof threadsToken === "function" ? threadsToken : () => threadsToken;
     this.adLibraryToken = adLibraryToken;
   }
 
@@ -343,22 +345,23 @@ export class MetaApiClient {
    * passed through this.
    */
   sanitizeOutput<T>(message: T): T {
-    return redactOutput(message, [this.userToken, this.threadsToken, ...this.pageTokenCache.values()]);
+    return redactOutput(message, [this.userToken, this.threadsTokenProvider(), ...this.pageTokenCache.values()]);
   }
 
   // Threads API methods (different base URL)
   requireThreadsToken(): string {
-    if (!this.threadsToken) {
+    const token = this.threadsTokenProvider();
+    if (!token) {
       throw new MetaUserError(
         "No THREADS_ACCESS_TOKEN configured. " +
           "Set it in your MCP config env to use Threads tools."
       );
     }
-    return this.threadsToken;
+    return token;
   }
 
   hasThreadsToken(): boolean {
-    return !!this.threadsToken;
+    return !!this.threadsTokenProvider();
   }
 
   async threadsGet<T>(path: string, params: Record<string, unknown> = {}): Promise<T> {
