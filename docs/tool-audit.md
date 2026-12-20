@@ -43,7 +43,7 @@ These tools were deleted from the server entirely; no permission or setup will e
 | Tool(s) | Requirement |
 |---|---|
 | `threads_*` (all 18) | `THREADS_ACCESS_TOKEN` env var — a per-account Threads user token. FB tokens do not work on graph.threads.net at all (verified: "cannot parse access token"). Setup path: Threads use case on the app + Threads Tester role + User Token Generator — full steps in **`docs/access-setup.md`**. One token covers one Threads account; the account must exist and be public |
-| `meta_search_ad_library` | Personal identity confirmation at facebook.com/ID (error 2332002 otherwise) — multi-day Meta review, cannot be automated. Steps in `docs/access-setup.md` |
+| `meta_search_ad_library` | **Resolved** — works since v3.2 with `META_AD_LIBRARY_TOKEN` (non-expiring user token from the Access Token Tool; Meta rejects system user tokens on `/ads_archive` by design). Verified live: competitor ads returned. Setup in `docs/access-setup.md` |
 | `meta_create_saved_audience` | Graph error #3 on POST (GET works) — app access-tier limitation; likely needs `ads_management` advanced access via App Review. Workaround: pass targeting inline at ad set creation |
 | `meta_get_instagram_media_insights` | `impressions` metric rejected for media in Graph v22+ — use `reach`, `views`, `likes`, `comments`, `saved`, `shares`, `total_interactions` |
 
