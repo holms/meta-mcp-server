@@ -1642,10 +1642,12 @@ Args:
     {
       title: "Upload Ad Image",
       description: `Uploads an image to an ad account's image library for use in creatives.
+The image is downloaded from the URL server-side and uploaded as raw bytes
+(the Graph API \'url\' parameter is unavailable for this app's access tier).
 
 Args:
   - ad_account_id (string): Ad account ID
-  - url (string): Public URL of the image to upload
+  - url (string): Public URL of the image to upload (max 8MB)
   - name (string, optional): Name for the uploaded image
 
 Returns: Image hash (used when creating ad creatives).`,
@@ -1666,7 +1668,29 @@ Returns: Image hash (used when creating ad creatives).`,
     },
     async ({ ad_account_id, url, name, response_format }) => {
       try {
-        const fields: Record<string, unknown> = { url };
+        // Meta only accepts `bytes` uploads for this app tier; the `url`
+        // parameter returns error #3 (missing capability). Fetch the image
+        // server-side and send it as base64 instead.
+        const imageResponse = await fetch(url, {
+          signal: AbortSignal.timeout(30000),
+          headers: { "User-Agent": "Mozilla/5.0 (compatible; meta-mcp-server/1.0)" },
+        });
+        if (!imageResponse.ok) {
+          return { content: [{ type: "text", text: `Error: failed to download image (${imageResponse.status} ${imageResponse.statusText}).` }], isError: true };
+        }
+        const contentLength = Number(imageResponse.headers.get("content-length") ?? "0");
+        if (contentLength > 8 * 1024 * 1024) {
+          return { content: [{ type: "text", text: "Error: image exceeds the 8MB ad image limit." }], isError: true };
+        }
+        const bytes = Buffer.from(await imageResponse.arrayBuffer());
+        if (bytes.length === 0) {
+          return { content: [{ type: "text", text: "Error: downloaded image is empty." }], isError: true };
+        }
+        if (bytes.length > 8 * 1024 * 1024) {
+          return { content: [{ type: "text", text: "Error: image exceeds the 8MB ad image limit." }], isError: true };
+        }
+
+        const fields: Record<string, unknown> = { bytes: bytes.toString("base64") };
         if (name) fields.name = name;
 
         const result = await client.post<{ images: Record<string, { hash: string; url: string }> }>(
