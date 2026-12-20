@@ -36,12 +36,17 @@ All of the following returned real data or completed their lifecycle successfull
 
 | Tool(s) | Requirement |
 |---|---|
-| `threads_*` (all 18) | `THREADS_ACCESS_TOKEN` env var not set. Token already has `threads_business_basic` scope — just needs a Threads access token in MCP config |
+| `threads_*` (all 18) | `THREADS_ACCESS_TOKEN` env var not set. Token already has `threads_business_basic` scope — needs a per-account Threads user token via Threads OAuth (threads.net/oauth/authorize with the app's Threads App ID), then long-lived exchange. One token covers one Threads account |
 | `meta_search_ad_library` | Ad Library API access — separate grant at facebook.com/ads/library/api (error 2332002). `ads_read` alone is not enough |
-| `meta_schedule_instagram_content`, `meta_schedule_facebook_story`, `meta_list_scheduled_content`, `meta_cancel_scheduled_content` | Built-in scheduler disabled by default — needs `META_SCHEDULER=1` + persistent process (see `schedule-meta-posts` skill) |
-| `meta_create_saved_audience`, `meta_upload_ad_image` | Graph error #3 "Application does not have the capability" — app-level block on these edges; campaigns/creatives work fine. Needs investigation (possibly app review or account-level restriction) |
-| `meta_create_custom_audience`, `meta_create_lookalike_audience`, `meta_upload_custom_audience_users` | Ad account must accept Custom Audience terms once in Ads Manager UI (error 1870090) |
+| `meta_create_saved_audience` | Graph error #3 "Application does not have the capability" on POST `/{ad_account}/saved_audiences` (GET works). App-level block — needs investigation (possibly app review) |
+| `meta_create_custom_audience`, `meta_create_lookalike_audience`, `meta_upload_custom_audience_users` | Ad account must accept Custom Audience terms once in Ads Manager UI (error 1870090 → https://business.facebook.com/ads/manage/customaudiences/tos/?act=170801765). No API edge for acceptance |
 | `meta_get_instagram_media_insights` | `impressions` metric rejected for media in Graph v22+ — use `reach`, `views`, `likes`, `comments`, `saved`, `shares`, `total_interactions` |
+
+## Resolved since first audit
+
+- **Scheduler** — `META_SCHEDULER=1` added to the Devin MCP env config, plus a persistent launchd service (`ai.holms.meta-mcp-server`, HTTP mode on `127.0.0.1:3333`) keeps publishing while no session is connected. Jobs are at-most-once; missed after `META_SCHEDULER_GRACE_SECONDS`.
+- **`meta_upload_ad_image`** — fixed in code: the tool now downloads the image server-side and uploads via the `bytes` parameter (the `url` parameter returns error #3 for this app tier). Verified live — returns a real image hash.
+- **Ad cleanup** — unattached probe creatives `MCP-AUDIT-PROBE3/4-creative` deleted via direct API `DELETE /{creative_id}` (the `meta_delete_ad_creative` tool itself is still broken — its pre-flight edge is gone).
 
 ## Verified quirks (working, but know this)
 
@@ -58,5 +63,5 @@ Entities that don't exist on the test account and can't be safely created: `meta
 
 ## Stray test artifacts on the ad account
 
-- Pixel `4475656579363981` ("MCP-AUDIT-PROBE-pixel") — `meta_delete_pixel` is broken; delete in Ads Manager → Events Manager if unwanted. Unused pixels are harmless.
-- Creative "MCP-AUDIT-PROBE*-creative" entries may remain in the creative library (deletion tool broken) — harmless, unattached.
+- Pixel `4475656579363981` ("MCP-AUDIT-PROBE-pixel") — `meta_delete_pixel` is broken and direct `DELETE /{pixel_id}` returns "does not support this operation"; delete in Ads Manager → Events Manager if unwanted. Unused pixels are harmless.
+- Ad image `MCP-AUDIT-PROBE-img` (hash `fd2d092ff76854e6856456fa6bdc51cf`) — uploaded while verifying the `meta_upload_ad_image` fix; unattached, harmless.
