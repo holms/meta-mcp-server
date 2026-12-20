@@ -64,9 +64,9 @@ Meta has no native API scheduling for Instagram content or Facebook Stories. The
 
 Requires error-2332002-level access beyond `ads_read`:
 
-1. **Confirm your identity and location** at `https://www.facebook.com/ID` — the same verification required to run ads about social issues/elections/politics. Involves re-authentication and personal ID review by Meta; **takes days** and cannot be automated.
-2. Have a developer account and an app (you already do, if you use this server).
-3. Access activates for the app once identity confirmation completes.
+1. **Confirm your identity** at `https://www.facebook.com/ID`. Facebook re-prompts for your password even to view this page. When asked for a reason, pick **"Running ads about social issues, elections or politics"** — you don't need to actually run such ads; that is simply the verification flow that includes Ad Library access.
+2. Requirements: **two-factor authentication enabled** on your personal Facebook account, a **government-issued ID** upload (passport, national ID, or driver's licence), country-of-residence confirmation, sometimes SMS verification. Approval usually takes **1–3 business days** (occasionally minutes). Status is visible at the same `facebook.com/ID` page.
+3. No further app setup is needed — once the personal identity review completes, `meta_search_ad_library` works with a token carrying `ads_read` (which the system-user token already has). EU/UK/Brazil ads from the past year become searchable regardless of topic; elsewhere the library covers social-issue/election/political ads only.
 
 Worth it for EU/Brazil/UK competitor research: all ads delivered there in the past year are searchable regardless of topic. Outside those regions, only social-issue/election/political ads are covered — for general competitor snooping elsewhere, use the manual [Ad Library](https://facebook.com/ads/library) website instead.
 
@@ -74,7 +74,18 @@ Worth it for EU/Brazil/UK competitor research: all ads delivered there in the pa
 
 POST to `/{ad_account}/saved_audiences` returns Graph error #3 "application does not have the capability" for apps on standard/development access. Reading (`meta_list_saved_audiences`) works. The likely resolution is **Advanced Access for `ads_management`** via App Review — if you need this, submit the permission for review in the developer portal. Workaround meanwhile: pass targeting specs inline at ad set creation (they're just JSON).
 
-## 7. App Review / access tiers — the umbrella fix
+## 7. Page Public Content Access (PPCA) — reading OTHER pages' public data
+
+Needed only for reading public content of pages you **don't manage** — e.g. the `attachments` field on tagged posts (authored by others), the Pages Search API, competitor page posts. Your own pages' data needs only `pages_read_engagement`/`pages_read_user_content`, which the token setup above covers — most users never need PPCA.
+
+Facts to know before applying:
+
+- PPCA is a **feature**, not a permission — granted only through **App Review** (developer portal → your app → App Review → Permissions and features → search "Page Public Content Access" → Request). Unlike most features, it is **not** auto-active for your own app's admins/developers — approval is the only way.
+- The submission requires a **screencast video** showing how a user logs in and how the app uses the data, plus written answers and often test-user credentials.
+- **Allowed usage is narrow**: "analyze and/or display posts and engagement on Pages" — competitive analysis, benchmarking, aggregated/anonymized reporting. Using it to merely mirror content gets rejected ("PPCA not needed based on your submission details" is a common rejection).
+- Community reports say approval is difficult even for legitimate use cases; expect iterations. For competitor research, the **Ad Library API** (section 5) covers ads and is far easier to obtain — PPCA is only worth it for organic-content analysis.
+
+## 8. App Review / access tiers — the umbrella fix
 
 Several remaining limits trace to the app's access tier. In the developer portal:
 
