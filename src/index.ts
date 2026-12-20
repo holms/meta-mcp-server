@@ -41,8 +41,9 @@ resolveApiKey("THREADS_ACCESS_TOKEN", "op://Development/Threads Access Token/cre
 
 const token = process.env.META_ACCESS_TOKEN ?? "";
 const threadsToken = process.env.THREADS_ACCESS_TOKEN;
+const adLibraryToken = process.env.META_AD_LIBRARY_TOKEN;
 
-const client = new MetaApiClient(token, threadsToken);
+const client = new MetaApiClient(token, threadsToken, adLibraryToken);
 
 // Optional persistent scheduler for content Meta cannot schedule natively.
 // Runs in whichever process has META_SCHEDULER=1; the worker lock keeps a

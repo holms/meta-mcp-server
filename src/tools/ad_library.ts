@@ -78,8 +78,9 @@ Note: Requires a valid access token but does NOT require ad account ownership.`,
         if (ad_delivery_date_max) params.ad_delivery_date_max = ad_delivery_date_max;
         if (after) params.after = after;
 
-        const data = await client.get<MetaPaginatedResponse<AdLibraryEntry>>(
+        const data = await client.getWithToken<MetaPaginatedResponse<AdLibraryEntry>>(
           "/ads_archive",
+          client.getAdLibraryToken(),
           params
         );
 

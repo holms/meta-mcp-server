@@ -66,7 +66,15 @@ Requires error-2332002-level access beyond `ads_read`:
 
 1. **Confirm your identity** at `https://www.facebook.com/ID`. Facebook re-prompts for your password even to view this page. When asked for a reason, pick **"Running ads about social issues, elections or politics"** — you don't need to actually run such ads; that is simply the verification flow that includes Ad Library access.
 2. Requirements: **two-factor authentication enabled** on your personal Facebook account, a **government-issued ID** upload (passport, national ID, or driver's licence), country-of-residence confirmation, sometimes SMS verification. Approval usually takes **1–3 business days** (occasionally minutes). Status is visible at the same `facebook.com/ID` page.
-3. No further app setup is needed — once the personal identity review completes, `meta_search_ad_library` works with a token carrying `ads_read` (which the system-user token already has). EU/UK/Brazil ads from the past year become searchable regardless of topic; elsewhere the library covers social-issue/election/political ads only.
+3. **The Ad Library API rejects system user tokens** (error 2332002 regardless of permissions — confirmed against Meta community reports and live tests). It requires a **user access token** belonging to the identity-verified person. Generate one after your identity is approved:
+   - Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), pick your app in the "Meta App" dropdown, choose **User Token**, add the `ads_read` permission, Generate.
+   - Exchange it for a long-lived token (~60 days):
+     ```
+     curl "https://graph.facebook.com/v26.0/oauth/access_token?grant_type=fb_exchange_token&client_id=<APP_ID>&client_secret=<APP_SECRET>&fb_exchange_token=<SHORT_TOKEN>"
+     ```
+   - Set it as **`META_AD_LIBRARY_TOKEN`** in the MCP env config. The server uses it for `/ads_archive` only; everything else stays on the system user token.
+   - Long-lived user tokens cannot be refreshed programmatically — put a ~60-day renewal reminder in your calendar. (If `META_ACCESS_TOKEN` itself is a user token in your setup, the fallback already covers this and no separate variable is needed.)
+4. Coverage: EU/UK/Brazil ads from the past year become searchable regardless of topic; elsewhere the library covers social-issue/election/political ads only.
 
 Worth it for EU/Brazil/UK competitor research: all ads delivered there in the past year are searchable regardless of topic. Outside those regions, only social-issue/election/political ads are covered — for general competitor snooping elsewhere, use the manual [Ad Library](https://facebook.com/ads/library) website instead.
 

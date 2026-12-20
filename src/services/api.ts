@@ -98,12 +98,14 @@ export class MetaApiClient {
 
   private readonly userToken: string;
   private readonly threadsToken: string | undefined;
+  private readonly adLibraryToken: string | undefined;
   private readonly pageTokenCache = new Map<string, string>();
   private readonly pageTokenRefreshes = new Map<string, Promise<string>>();
 
-  constructor(userToken: string, threadsToken?: string) {
+  constructor(userToken: string, threadsToken?: string, adLibraryToken?: string) {
     this.userToken = userToken;
     this.threadsToken = threadsToken;
+    this.adLibraryToken = adLibraryToken;
   }
 
   requireUserToken(): void {
@@ -289,6 +291,15 @@ export class MetaApiClient {
 
   getUserToken(): string {
     return this.userToken;
+  }
+
+  // The Ad Library API only accepts user access tokens from an
+  // identity-verified person — system user tokens are rejected with error
+  // 2332002 regardless of permissions. META_AD_LIBRARY_TOKEN carries that
+  // user token; when unset we fall back to the main token (which itself is a
+  // user token in some setups).
+  getAdLibraryToken(): string {
+    return this.adLibraryToken ?? this.userToken;
   }
 
   private getRateLimitRetries(): number {
