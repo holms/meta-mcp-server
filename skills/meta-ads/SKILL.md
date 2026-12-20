@@ -101,11 +101,22 @@ For lead campaigns (bookings, collabs, newsletter):
 
 If the project sells products: `meta_list_product_catalogs` → feed setup → `meta_create_product_set` → DPA campaigns. See `meta-catalog` skill for the full catalog workflow.
 
+### Live-verified quirks (audit Dec 2026 — full list in `docs/tool-audit.md`)
+
+- **DSA fields:** some ad accounts reject ad sets without `dsa_beneficiary`/`dsa_payor` (error 3858081). If creation fails with that error, copy the values from an existing ad set (`meta_get_adset`) and retry.
+- **Budget XOR:** a campaign budget and an ad set budget can't both be set (error 1885621). Match the account's CBO/ABO structure — check `meta_get_campaign`/`meta_get_adset` on existing entities first.
+- **Custom audiences:** creation is gated until someone accepts Custom Audience terms once in Ads Manager UI (error 1870090). `meta_create_saved_audience` and `meta_upload_ad_image` currently return Graph error #3 "application does not have the capability" — if you hit it, report it; don't retry-loop.
+- **Pixels:** an ad account may already have a pixel — `meta_create_pixel` then fails with 6200. Reuse the existing one (`meta_list_pixels`). `meta_delete_pixel` is broken (Graph rejects the DELETE) — removal is Events Manager UI only.
+- **Ad Library:** `meta_search_ad_library` needs a separate access grant (facebook.com/ads/library/api) — see `meta-research` for the fallback.
+- **Creative deletion:** `meta_delete_ad_creative` is broken (its safety check hits a removed edge). To retire a creative, archive/delete its ads instead; unattached creatives are harmless clutter.
+- **`meta_get_ad_errors`** takes `entity_ids` (array) + `ad_account_id` — use it for delivery diagnostics on live ads.
+- **Rate limits:** bursts of Marketing API calls hit account-level limits; the server retries with backoff — don't hammer, space out batch operations.
+
 ### Hard rules
 
 - **PAUSED first, always.** No exceptions — even "just test $5".
 - **Activation requires explicit human approval** in the conversation.
 - Budget fields are in the **smallest currency unit** (cents) — verify currency from `meta_get_ad_account` before writing.
 - Never create ads for special categories (housing/employment/credit/politics) without explicit human confirmation — Meta restricts these heavily.
-- Log every change (what was created, budget, targeting) so it can be undone via `meta_delete_*` / status updates.
+- Log every change (what was created, budget, targeting) so it can be undone via status updates — note `meta_delete_ad_creative`/`meta_delete_pixel` are currently broken (see quirks above); prefer ARCHIVED status over deletion where possible.
 - If `is_ads_mcp_enabled` is false on the account, the official Meta Ads MCP rollout hasn't reached it — our tools still work, but note it for the weekly check.

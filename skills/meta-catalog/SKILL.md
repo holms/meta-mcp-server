@@ -9,6 +9,8 @@ description: Meta Commerce Catalog management via the meta MCP server — create
 
 Meta Commerce Catalogs are the product database behind Shops, Instagram product tags and Dynamic Ads (DPA). This skill covers catalog setup, feed management, product sets, diagnostics and per-product CRUD. Read `.agents/meta-context.md` first for catalog IDs and the ad account they'll feed.
 
+> **Audit note (Dec 2026):** reads verified live (`meta_list_product_catalogs` etc.); write tools are schema-verified but untested end-to-end — the audit account has no catalog, and catalog creation is permanent (no delete tool). Test the full flow on a throwaway catalog before relying on it in production.
+
 ### Use cases
 
 - "Настрой каталог товаров для рекламы" — first-time catalog + feed setup
