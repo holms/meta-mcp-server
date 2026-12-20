@@ -39,7 +39,7 @@ Don't stack duplicates: check what already exists for the date/angle before draf
 | FB Page post scheduled | same tools with `published: false` + `scheduled_publish_time` (unix seconds, 10 min – 30 days) |
 | FB Page Story | `meta_publish_page_story` (now) or `meta_schedule_facebook_story` (scheduler) |
 | IG photo/carousel/Reel/Story | `meta_publish_instagram_*` (now) or `meta_schedule_instagram_content` (scheduler, needs `META_SCHEDULER=1`) |
-| Threads any format | `threads_publish_*` — **always immediate** |
+| Threads any format | `threads_publish_*` — **always immediate**; requires `THREADS_ACCESS_TOKEN` in MCP config (the FB token alone is not enough — verify with `threads_get_profile`) |
 
 For the full scheduling reference (windows, media rules, at-most-once semantics, fallback), use the `schedule-meta-posts` skill — it is the authority on timing.
 
@@ -61,6 +61,7 @@ For the full scheduling reference (windows, media rules, at-most-once semantics,
 
 ### When tools fail
 
-- `meta_list_pages` must be called first in a session to cache page tokens.
-- `SCHEDULER_DISABLED` → fall back to Devin-session scheduling, don't retry.
+- `meta_list_pages` must be called first in each session to cache page tokens (cache is per-process — every MCP restart clears it).
+- `SCHEDULER_DISABLED` → scheduler needs `META_SCHEDULER=1` on a persistent process; fall back to Devin-session scheduling, don't retry.
+- `No THREADS_ACCESS_TOKEN configured` → Threads tools are unavailable until the env var is added; FB/IG work fine meanwhile.
 - IG container stuck in IN_PROGRESS → wait and re-check `meta_check_instagram_container`; don't republish duplicates.

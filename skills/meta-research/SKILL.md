@@ -20,6 +20,8 @@ The zero-budget research layer. Everything here is free (Ad Library needs no ad 
 
 `meta_search_ad_library` — search by keyword, page name, or category; filter by country, platform (FB/IG/Threads/Audience Network), active status, media type.
 
+> ⚠️ **Access gate (verified Dec 2026):** the Ad Library API requires a separate access grant — request it at `facebook.com/ads/library/api`. Without it the tool returns error 2332002 even though `ads_read` is granted. Check once with a small query; if gated, fall back to manually browsing the Ad Library UI in a browser and extracting the same fields.
+
 For each competitor worth tracking:
 
 1. Search their page name → list all active ads

@@ -11,7 +11,7 @@ These are **agent skills** (SKILL.md format) — drop them into `.devin/skills/`
 | Set up the MCP for a project — discover pages/accounts, write shared context | `meta-context` | One-time setup; creates `.agents/meta-context.md` that all other skills read |
 | Plan, write, schedule or cross-post content on FB/IG/Threads | `meta-content` | Content calendars, brand-voice drafts, platform-native variants, scheduling |
 | Manage comments, DMs, reviews, auto-replies, spam | `meta-community` | Comment triage, DM inbox workflows, automated responses, moderation |
-| Create and promote Facebook Events | `meta-events` | Event creation, promo content arc (announce→remind→recap), performance tracking |
+| Promote & track Facebook Events (creation is UI-only — see `browser-skills/fb-events`) | `meta-events` | Promo content arc (announce→remind→recap), event reads, performance tracking |
 | Run paid ads — research, launch, manage, report | `meta-ads` | PAUSED-first builds, creative upload, activation gate, budgets/rules/A-B tests/leadgen/reporting |
 | Manage product catalogs, feeds, DPA | `meta-catalog` | Catalog/feed setup, feed rules, product sets, diagnostics, product CRUD |
 | Get analytics — weekly briefs, content performance, demographics | `meta-reporting` | Recurring cross-channel reports, anomaly/trend detection, charts |
@@ -39,6 +39,14 @@ meta-context  ← run once, writes .agents/meta-context.md
 
 Every skill reads the same context file, so the agent knows your pages, IG accounts, ad accounts, catalogs, brand voice, and spend guardrails without re-asking.
 
+## Verified against the live API
+
+All skills were audited against the real Graph API (Dec 2026). Dead/gated/broken tools are documented per-skill and in **`docs/tool-audit.md`** — notably: Facebook Event *creation* is impossible via API (use `browser-skills/fb-events`), Threads needs `THREADS_ACCESS_TOKEN`, the scheduler needs `META_SCHEDULER=1`, and Ad Library needs a separate access grant.
+
+## Browser skills
+
+`browser-skills/` holds workflows that **can't** run through MCP and need a logged-in browser session instead (currently: Facebook Events management). Everything else — posting, scheduling, ads, comments, DMs, analytics — is fully MCP-driven.
+
 ## Safety model
 
 - **Nothing spends money without explicit approval** — all ads are created PAUSED and activated only on human "go".
@@ -49,3 +57,4 @@ Every skill reads the same context file, so the agent knows your pages, IG accou
 ## Related
 
 - `docs/external-skills-survey.md` — survey of external Meta skill projects worth borrowing ideas from (API vs browser-based)
+- `docs/tool-audit.md` — live verification of all 247 tools: what works, what's dead, what's gated

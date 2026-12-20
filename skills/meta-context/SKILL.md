@@ -16,11 +16,12 @@ Call these tools and record the results:
 | Tool | Gets |
 |---|---|
 | `meta_health_check` | Confirms the token works at all |
-| `meta_list_pages` | All FB Pages + linked IG business accounts (also caches page tokens — required before page tools work) |
+| `meta_list_pages` | All FB Pages + linked IG business accounts (also caches page tokens — required before page tools work; cache is per-process, re-call after every MCP restart) |
 | `meta_list_instagram_accounts` | IG professional accounts |
 | `meta_list_ad_accounts` | Ad accounts (id, name, currency, status, `is_ads_mcp_enabled`) |
 | `meta_list_pixels` / `meta_list_product_catalogs` | Pixels/datasets and catalogs, if ads/commerce are in scope |
 | `meta_list_business_users` | People + system users with roles (optional) |
+| `meta_health_check` | Reports which env tokens are configured — check `THREADS_ACCESS_TOKEN` and `META_SCHEDULER` here |
 
 If `meta_list_pages` returns multiple pages, do NOT guess — ask the user which page(s) this project is about. Same for ad accounts: there may be several, only some relevant.
 
@@ -66,5 +67,7 @@ Use this structure:
 
 - **Never store tokens** in the context file — only IDs and names.
 - If a tool errors with "page token not cached", call `meta_list_pages` again first.
+- **Capability check:** `meta_health_check` shows which optional integrations are configured. Threads tools need `THREADS_ACCESS_TOKEN`; the built-in scheduler needs `META_SCHEDULER=1` on a persistent process — note both in the context file's Conventions if the project needs them.
+- **Known-dead tools** (verified live, Dec 2026 — see `docs/tool-audit.md`): `meta_create_event`, `meta_get_visitor_posts`, `meta_get_page_tabs`, `meta_get_post`, `meta_get_page_tagged`, `meta_get_page_fan_demographics`, broadcast-channel tools, `meta_delete_ad_creative`, `meta_delete_pixel`. Don't plan workflows around them.
 - Re-run this skill when the user adds a page/account or says the context is outdated — update the file, don't append duplicates.
 - The file is project-local. For global defaults (e.g. "always Lithuanian + English"), note them in the Brand section.

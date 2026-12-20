@@ -43,7 +43,7 @@ Keep auto-replies short, in brand voice, and always include "мы ответим
 ### Spam & safety
 
 - `meta_get_blocked_users` / `meta_block_user` — block repeat offenders.
-- `meta_get_visitor_posts` / `meta_get_page_tagged` — posts where the page was tagged or visitors posted; review and hide/delete if off-brand (`meta_delete_comment` works on visitor posts' comments; for the posts themselves use page moderation settings).
+- Visitor posts & tags: `meta_get_visitor_posts` and `meta_get_page_tagged` are **dead** (deprecated for New Pages / missing `pages_read_engagement`) — check tagged content in the Page UI instead; hide/delete via `meta_delete_comment` / `meta_hide_comment` where possible.
 - Mass-reporting or brigading → pause replies, document, escalate to human. Don't feed trolls.
 
 ### Report format

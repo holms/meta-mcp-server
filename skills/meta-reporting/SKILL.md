@@ -25,7 +25,7 @@ For true scheduling ("send me a report every Monday"), pair with a Devin schedul
 |---|---|
 | Page (organic) | `meta_get_page_insights` — reach, impressions, engagement, followers |
 | Post-level | `meta_get_post_insights`, `meta_get_post_reactions`, `meta_get_posts` for the post list |
-| Page audience | `meta_get_page_fan_demographics` — age/gender/city of followers |
+| Page audience | `meta_get_page_insights` follower metrics + `meta_get_instagram_account_insights` breakdowns — `meta_get_page_fan_demographics` is dead (all its metrics retired by Meta) |
 | Instagram account | `meta_get_instagram_account_insights`, `meta_get_instagram_media_insights` per post/reel/story |
 | IG audience | `meta_get_instagram_user` fields + account insights breakdowns |
 | Ads account | `meta_get_account_insights` |
@@ -66,7 +66,7 @@ Deliver this structure — brief, not raw tables:
 - **Always compare periods** — absolute numbers mean little; WoW or MoM deltas do.
 - **Top content earns explanation** — don't just list winners, say WHY (hook, format, timing, topic).
 - **Anomalies first** — `meta_get_insights_anomalies` / `meta_get_performance_trend` before manual digging; Meta already flagged the spikes.
-- **Demographics inform targeting** — `meta_get_page_fan_demographics` output feeds `meta-ads` audience decisions; note mismatches (e.g. audience skews older than target).
+- **Demographics inform targeting** — IG account insights (`meta_get_instagram_account_insights` breakdowns) feed `meta-ads` audience decisions; note mismatches (e.g. audience skews older than target). Page-level age/gender demographics are no longer available via API (metric retired) — say "not available" rather than estimating.
 - **Don't fabricate** — if a metric isn't returned, say "not available", don't estimate.
 - Charts via `meta_generate_chart` when a trend is clearer visually; embed or link them in the brief.
 
@@ -76,6 +76,5 @@ After an event (see `meta-events`): compare promo-period reach/engagement vs. ba
 
 ### Audience deep-dives
 
-- `meta_get_page_fan_demographics` — who follows the page (age/gender/location)
-- `meta_get_instagram_account_insights` — follower demographics, reach vs. impressions, profile views
+- `meta_get_instagram_account_insights` — follower demographics, reach vs. impressions, profile views (the only working demographic source — page-level `page_fans_*` metrics are all retired)
 - Cross-reference with `meta_get_page_insights` `page_follows`/`page_unfollows` for net growth
