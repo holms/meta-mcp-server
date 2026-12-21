@@ -1,6 +1,6 @@
 # Meta MCP Skills
 
-Skill bundle for [`@holms/meta-mcp-server`](https://github.com/holms/meta-mcp-server) — practical, use-case-driven workflows for managing Facebook Pages, Instagram, Threads, Meta Ads and Commerce via the MCP server's 247 tools.
+Skill bundle for [`meta-mcp-server-next`](https://github.com/holms/meta-mcp-server-next) — practical, use-case-driven workflows for managing Facebook Pages, Instagram, Threads, Meta Ads and Commerce via the MCP server's 242 tools.
 
 These are **agent skills** (SKILL.md format) — drop them into `.devin/skills/`, `.agents/skills/`, or any skills directory your agent reads, and they activate when the matching use case comes up.
 

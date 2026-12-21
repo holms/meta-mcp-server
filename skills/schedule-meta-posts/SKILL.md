@@ -7,7 +7,7 @@ description: Schedule Facebook Page and Instagram posts/stories for later public
 
 ### Overview
 
-Schedule content on Facebook Pages and Instagram via the `meta` MCP server (`@holms/meta-mcp-server`). Three mechanisms exist depending on the content type — pick the right one.
+Schedule content on Facebook Pages and Instagram via the `meta` MCP server (`meta-mcp-server-next`). Three mechanisms exist depending on the content type — pick the right one.
 
 ### Mechanism selection
 

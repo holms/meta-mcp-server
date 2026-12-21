@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@holms/meta-mcp-server"><img src="https://img.shields.io/npm/v/@holms/meta-mcp-server?style=flat-square&color=f5a542" alt="npm"></a>
+  <a href="https://www.npmjs.com/package/meta-mcp-server-next"><img src="https://img.shields.io/npm/v/meta-mcp-server-next?style=flat-square&color=f5a542" alt="npm"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f5a542?style=flat-square" alt="License"></a>
 </p>
 
@@ -51,7 +51,7 @@ Add to your MCP client config:
   "mcpServers": {
     "meta": {
       "command": "npx",
-      "args": ["-y", "@holms/meta-mcp-server"],
+      "args": ["-y", "meta-mcp-server-next"],
       "env": {
         "META_ACCESS_TOKEN": "your_token_here"
       }
@@ -67,8 +67,8 @@ That's it. Your AI assistant now has access to 238 Meta tools.
 ### From Source
 
 ```bash
-git clone https://github.com/holms/meta-mcp-server.git
-cd meta-mcp-server
+git clone https://github.com/holms/meta-mcp-server-next.git
+cd meta-mcp-server-next
 npm install && npm run build
 ```
 
@@ -88,6 +88,7 @@ Post to Facebook Pages (text, photo, video, Reels, Stories), Instagram (photos, 
 > Post our holiday hours to the Facebook page
 > Schedule tomorrow's Facebook post for 9am
 > Cross-post this photo to both Facebook and Instagram
+> Publish a Threads post that also appears as an Instagram Story
 > Publish a GIF to Threads with reply controls
 > Create a Facebook Reel from this video
 > Post a Story to our Facebook page
@@ -200,8 +201,8 @@ Search any advertiser's active ads through Meta's public Ad Library. See what cr
 > What ads is Nike running in the US right now?
 > Search the Ad Library for "sustainable fashion" ads
 > Look up @competitor on Instagram — followers and posts
-> Show me all active ads by this page ID
-> What platforms are they running ads on?
+> Look up any public Threads profile — followers and 7-day engagement
+> What's trending on Threads in the US right now?
 > How much is our competitor spending on ads?
 ```
 
@@ -415,9 +416,9 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_boost_instagram_post` | Boost an existing Instagram post as an ad |
 | `meta_send_offline_event` | Send an offline conversion event for in-store purchases, phone orders, or other offline conversions |
 
-### Threads — 22 tools
+### Threads — 26 tools
 
-Full Threads API — publishing with GIFs, reply controls, location tagging, and analytics.
+Full Threads API — publishing with GIFs, reply controls, location tagging, cross-sharing to Instagram Stories, profile discovery, trending topics, and analytics. The 60-day token refreshes itself automatically — no re-authorization rituals.
 
 | Tool | Description |
 |:---|:---|
@@ -425,7 +426,7 @@ Full Threads API — publishing with GIFs, reply controls, location tagging, and
 | `threads_get_posts` | Get your recent posts with pagination |
 | `threads_get_post` | Get a single post by ID (includes reply_audience) |
 | `threads_search` | Search your posts by keyword |
-| `threads_publish_text` | Publish a text post (with reply control and location) |
+| `threads_publish_text` | Publish a text post (reply control, location, `share_to_ig_story` cross-share) |
 | `threads_publish_image` | Publish an image post (with reply control and location) |
 | `threads_publish_video` | Publish a video post with auto-polling (with reply control and location) |
 | `threads_publish_carousel` | Publish a carousel (parallel creation, with reply control) |
@@ -443,6 +444,10 @@ Full Threads API — publishing with GIFs, reply controls, location tagging, and
 | `threads_get_post_insights` | Get metrics for a specific post (views, likes, replies, etc.) |
 | `threads_get_user_insights` | Get account-level metrics with demographic breakdowns |
 | `threads_check_rate_limits` | Check your current publishing rate limit status |
+| `threads_lookup_profile` | Look up any public profile by exact username — followers, 7-day engagement (profile discovery) |
+| `threads_lookup_profile_posts` | Read posts of any public profile without its authorization (profile discovery) |
+| `threads_get_trending_topics` | Live trending topics board per country — BR/JP/TW/US/VN (uses the Threads app token) |
+| `threads_get_trending_posts` | Top/recent posts for a trend — needs Trending Topics advanced access |
 
 ### Commerce — 27 tools
 

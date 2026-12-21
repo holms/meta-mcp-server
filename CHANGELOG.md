@@ -2,9 +2,9 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.1.0] - Unreleased
+## [3.1.0] - 2026-12-21
 
-First release of the maintained continuation (`@holms/meta-mcp-server`), picking up where the archived `oliverames/meta-mcp-server` left off. 209 tools, Graph API v26.0.
+First release of the maintained continuation, published to npm as **`meta-mcp-server-next`** with the original author's blessing (Oliver keeps the archived repository and the original package; per his request the successor carries a new name and credits the original — both done). Picking up where the archived `oliverames/meta-mcp-server` left off: 242 tools, Graph API v26.0.
 
 ### Added
 
@@ -49,4 +49,4 @@ First release of the maintained continuation (`@holms/meta-mcp-server`), picking
 
 This continuation stands on work by the community: @Nergis101 (pagination token scrubbing), @bryanwhiting (1Password guard, empty-catalog fix, error titles, Graph API v26 campaign changes), @adriabuenos (output redaction, Page carousel/stories, story container polling, scheduler design reference), and @sigvardt (the read-tool audit behind the page/Instagram/ads read fixes and API removals). Scheduled-content persistence was designed with reference to @adriabuenos's scheduler.
 
-[3.1.0]: https://github.com/holms/meta-mcp-server/releases/tag/v3.1.0
+[3.1.0]: https://github.com/holms/meta-mcp-server-next/releases/tag/v3.1.0

@@ -1,7 +1,7 @@
 {
-  "name": "@holms/meta-mcp-server",
+  "name": "meta-mcp-server-next",
   "version": "3.1.0",
-  "description": "The most comprehensive MCP server for Meta Business Suite — 247 tools across Facebook Pages, Instagram, Threads, Ads Manager, Commerce, Conversions API, and more",
+  "description": "The most comprehensive MCP server for Meta Business Suite \u2014 242 tools across Facebook Pages, Instagram, Threads, Ads Manager, Commerce, Conversions API, and more. Maintained successor to @oliverames/meta-mcp-server.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -21,7 +21,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/holms/meta-mcp-server.git"
+    "url": "https://github.com/holms/meta-mcp-server-next.git"
   },
   "license": "MIT",
   "author": "Roman Gorodeckij <holms@holms.lt>",
@@ -29,9 +29,9 @@
     "Oliver Ames (original author)"
   ],
   "bugs": {
-    "url": "https://github.com/holms/meta-mcp-server/issues"
+    "url": "https://github.com/holms/meta-mcp-server-next/issues"
   },
-  "homepage": "https://github.com/holms/meta-mcp-server",
+  "homepage": "https://github.com/holms/meta-mcp-server-next",
   "keywords": [
     "mcp",
     "meta",
