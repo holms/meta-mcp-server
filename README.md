@@ -25,6 +25,7 @@
 </p>
 
 <p align="center">
+  <a href="#how-this-compares-to-metas-official-ads-mcp">vs Official</a> &bull;
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
   <a href="#complete-tool-reference">All 256 Tools</a> &bull;
@@ -39,6 +40,31 @@
 Social media management across Meta's platforms — Facebook Pages, Instagram, Threads, Ads Manager, Commerce — requires juggling multiple dashboards, each with its own API quirks and token flows. This server consolidates the entire Meta Graph API surface into a single MCP interface, so your AI assistant can publish content, analyze performance, manage ad campaigns, and moderate engagement across all platforms in one conversation.
 
 Every tool returns actionable error messages — not cryptic API codes. Token expired? You get a regeneration link. Missing permission? You see exactly which one and where to grant it. This means less debugging and more doing.
+
+## How this compares to Meta's official Ads MCP
+
+Meta runs an official, hosted Ads MCP at `mcp.facebook.com/ads` (119 tools, ads only). The two are complementary — you can connect both — but this server covers ground the official one does not:
+
+| | This server | Official Ads MCP |
+|:---|:---|:---|
+| **Scope** | Pages, Instagram, Threads, Ads, Commerce, Conversions API, Ad Library, scheduling, charts | Ads Manager and catalogs only |
+| **Availability** | Works today with any ad account and token you hold | Gradual per-account rollout (`is_ads_mcp_enabled`); many accounts are not enabled yet |
+| **Where it runs** | Locally (stdio) or self-hosted (HTTP); tokens never leave your machine | Hosted by Meta |
+| **Organic publishing** | Page posts and stories, Instagram feed/reels/stories/carousels, all six Threads post types, with scheduling | — (ads only) |
+| **Source** | Open source (MIT), toolsets selectable via `META_TOOLSETS` | Closed |
+
+**Ads capabilities only this server has** (checked against the official tool list):
+
+- Targeting search — interests, demographics, geolocations (`meta_search_targeting_*`)
+- Reach and delivery estimates, minimum budgets (`meta_get_reach_estimate`, `meta_get_delivery_estimate`, `meta_get_minimum_budgets`)
+- Lead ads — forms and leads (`meta_list_leadgen_forms`, `meta_get_leadgen_leads`)
+- Automated ad rules, ad labels, budget schedules
+- Advantage+ campaign migration (`meta_migrate_campaign_to_advantage_plus`)
+- Offline conversion events (`meta_send_offline_event`)
+- Access management on **ad accounts** as well as catalogs (the official permissions tools are catalog-only)
+- Direct image uploads from bytes or URL, with no separate upload-session/finalize step
+
+**What only the official server has:** industry benchmarks, performance-vs-peers percentiles, and dataset Event Match Quality scores. These are computed by Meta-internal services with no public Graph API endpoint, so no third-party server can provide them. If your account is enabled for the official Ads MCP, connect it alongside this one for those.
 
 ## Quick Start
 
@@ -339,7 +365,7 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_list_ad_accounts` | List ad accounts you have access to |
 | `meta_get_ad_account` | Get ad account details (status, currency, spend cap, balance) |
 | `meta_get_opportunity_score` | Get the account's optimization opportunity score and recommendations |
-| `meta_list_ad_studies` | List ad studies (A/B tests) for an ad account |
+| `meta_list_ad_studies` | Deprecated — use `meta_list_experiments` |
 | `meta_list_campaigns` | List campaigns with status filtering and pagination |
 | `meta_get_campaign` | Get a single campaign's full details |
 | `meta_copy_campaign` | Copy an existing campaign (`/{id}/copies`, optional deep copy) |
@@ -406,11 +432,11 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_create_ad_label` | Create an ad label |
 | `meta_get_ad_account_activity` | Get the ad account's activity log |
 | `meta_list_business_assets` | List pages, ad accounts, IG accounts, and pixels across Business Manager |
-| `meta_create_ad_study` | Create an A/B test to compare campaigns or ad sets |
-| `meta_get_ad_studies` | List A/B tests for an ad account |
-| `meta_get_ad_study_results` | Get A/B test results with winner and confidence level |
-| `meta_get_ad_study` | Get details for a single A/B test (ad study) |
-| `meta_update_ad_study` | Update an A/B test's name or description |
+| `meta_create_ad_study` | Deprecated — use `meta_create_experiment` |
+| `meta_get_ad_studies` | Deprecated — use `meta_list_experiments` |
+| `meta_get_ad_study_results` | Deprecated — use `meta_get_experiment` |
+| `meta_get_ad_study` | Deprecated — use `meta_get_experiment` |
+| `meta_update_ad_study` | Deprecated — use `meta_update_experiment` |
 | `meta_check_experiment_eligibility` | Check whether campaigns/ad sets can run A/B tests or holdouts |
 | `meta_get_ad_errors` | Get delivery errors and policy issues for ads |
 | `meta_boost_instagram_post` | Boost an existing Instagram post as an ad |

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.1] - 2026-12-22
+
+### Changed
+
+- README: new "How this compares to Meta's official Ads MCP" section —
+  scope, availability, hosting, and the ads capabilities only this server
+  has (checked against the official tool list), plus what only the
+  official server can provide
+- README rows and skills now point the six deprecated `meta_*_ad_study`
+  tools (3.4.0 said five — it is six) to their `meta_*_experiment`
+  replacements
+- package description: tool count 242 → 256
+
 ## [3.5.0] - 2026-12-22
 
 ### Added

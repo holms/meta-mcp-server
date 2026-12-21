@@ -64,7 +64,7 @@ Only after explicit "go" / "запускай":
 - **Auto-rules:** `meta_create_ad_rule` + `meta_list_ad_rules` / `meta_get_ad_rule` — e.g. pause if CPA > X, increase budget if ROAS > Y
 - **Dayparting:** `meta_create_budget_schedule` / `meta_list_budget_schedules` for time-of-day/week budget multipliers
 - **Fatigue:** watch frequency in `meta_get_ad_insights` — >3-4 on cold audiences = refresh creative (`meta_create_ad_creative` + new ad, or `meta_copy_ad`/`meta_copy_adset`/`meta_copy_campaign` then edit)
-- **A/B tests:** `meta_create_ad_study` / `meta_get_ad_study` / `meta_get_ad_study_results` / `meta_update_ad_study` — check feasibility first with `meta_check_experiment_eligibility`
+- **A/B tests:** `meta_create_experiment` / `meta_list_experiments` / `meta_get_experiment` / `meta_update_experiment` — check feasibility first with `meta_check_experiment_eligibility`
 - **Boost instead of campaign:** for simple post boosts use `meta_boost_instagram_post` — lighter path, still PAUSED-first
 - **Advantage+ migration:** `meta_migrate_campaign_to_advantage_plus` where recommended — check `meta_get_opportunity_score` suggestions first
 

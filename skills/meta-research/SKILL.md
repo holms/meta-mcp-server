@@ -77,7 +77,7 @@ For live campaigns (see also `meta-ads` Phase 6):
 ### 6. Own-account archaeology
 
 - `meta_list_campaigns` → historical campaigns sorted by performance
-- `meta_get_ad_studies` / `meta_get_ad_study_results` — what past A/B tests proved
+- `meta_list_experiments` / `meta_get_experiment` — what past A/B tests proved
 - `meta_list_ad_creatives` — the creative library; identify the winners worth re-running and the losers to avoid
 
 ### Rules
