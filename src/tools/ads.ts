@@ -3649,7 +3649,7 @@ Args:
   server.registerTool(
     "meta_create_ad_study",
     {
-      title: "Create A/B Test (Ad Study)",
+      title: "[DEPRECATED — use meta_create_experiment] Create A/B Test (Ad Study)",
       description: `Creates an A/B test (ad study) to compare campaigns or ad sets.
 
 Args:
@@ -3801,7 +3801,7 @@ Returns: The created study ID.`,
   server.registerTool(
     "meta_get_ad_studies",
     {
-      title: "List A/B Tests (Ad Studies)",
+      title: "[DEPRECATED — use meta_list_experiments] List A/B Tests (Ad Studies)",
       description: `Lists A/B tests (ad studies) for a Meta ad account.
 
 Args:
@@ -3818,7 +3818,7 @@ Returns: List of studies with name, type, status, dates, and results.`,
   server.registerTool(
     "meta_list_ad_studies",
     {
-      title: "List A/B Tests (Ad Studies)",
+      title: "[DEPRECATED — use meta_list_experiments] List A/B Tests (Ad Studies)",
       description: `Alias for meta_get_ad_studies. Lists A/B tests (ad studies) for a Meta ad account.
 
 Args:
@@ -3834,7 +3834,7 @@ Args:
   server.registerTool(
     "meta_get_ad_study_results",
     {
-      title: "Get A/B Test Results",
+      title: "[DEPRECATED — use meta_get_experiment] Get A/B Test Results",
       description: `Gets detailed results of a specific A/B test (ad study).
 
 Args:
@@ -3907,7 +3907,7 @@ Returns: Study details including winner, confidence level, and per-cell metrics.
   server.registerTool(
     "meta_get_ad_study",
     {
-      title: "Get A/B Test Details",
+      title: "[DEPRECATED — use meta_get_experiment] Get A/B Test Details",
       description: `Gets details for a single A/B test (ad study).
 
 Args:
@@ -3945,7 +3945,7 @@ Args:
   server.registerTool(
     "meta_update_ad_study",
     {
-      title: "Update A/B Test",
+      title: "[DEPRECATED — use meta_update_experiment] Update A/B Test",
       description: `Updates an A/B test's name or description.
 
 Args:

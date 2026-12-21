@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <code>247 tools</code> &bull;
+  <code>252 tools</code> &bull;
   <code>7 platforms</code> &bull;
   <code>Graph API v26.0</code>
 </p>
@@ -27,7 +27,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
-  <a href="#complete-tool-reference">All 247 Tools</a> &bull;
+  <a href="#complete-tool-reference">All 252 Tools</a> &bull;
   <a href="#configuration">Configuration</a> &bull;
   <a href="#architecture">Architecture</a>
 </p>
@@ -60,7 +60,7 @@ Add to your MCP client config:
 }
 ```
 
-That's it. Your AI assistant now has access to 247 Meta tools.
+That's it. Your AI assistant now has access to 252 Meta tools.
 
 > Need a token? Go to the [Graph API Explorer](https://developers.facebook.com/tools/explorer), select your app, and generate one. See [Configuration](#configuration) for details.
 
@@ -330,7 +330,7 @@ Full Instagram Business API — publishing, DMs, engagement, discovery, and anal
 | `meta_send_instagram_media_message` | Send an image or link via DM |
 | `meta_get_instagram_available_catalogs` | List product catalogs available for Instagram Shopping on a professional account |
 
-### Ads Manager — 84 tools
+### Ads Manager — 89 tools
 
 Complete ad campaign lifecycle — create, optimize, test, analyze, and automate. Includes Advantage+ migration, A/B testing, and comprehensive pixel management.
 
@@ -419,6 +419,11 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_get_experiment` | Get experiment details — cells, objectives, confidence |
 | `meta_update_experiment` | Update experiment or end it early preserving results |
 | `meta_delete_experiment` | Delete experiment (cancels without preserving results) |
+| `meta_list_asset_assigned_users` | Who has access to an ad account/catalog and with which tasks |
+| `meta_list_user_assigned_assets` | Ad accounts and catalogs a user can access |
+| `meta_set_asset_permissions` | Grant/change a user's tasks on an ad account or catalog |
+| `meta_remove_asset_permissions` | Revoke a user's access to an asset |
+| `meta_list_whatsapp_accounts` | WhatsApp Business accounts owned by/shared with a business |
 | `meta_send_offline_event` | Send an offline conversion event for in-store purchases, phone orders, or other offline conversions |
 
 ### Threads — 26 tools

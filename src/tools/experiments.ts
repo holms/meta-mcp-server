@@ -17,7 +17,7 @@ import { MetaPaginatedResponse } from "../types.js";
 // Cells carry treatment_percentage/control_percentage plus entity lists
 // (campaigns/adsets/ads/adaccounts ids). Times are unix timestamps.
 
-const STUDY_FIELDS = "id,name,description,type,start_time,end_time,cooldown_start_time,observation_end_time,created_time,updated_time,created_by,updated_by,confidence_level,results_first_available_date,cells,objectives,business";
+const STUDY_FIELDS = "id,name,description,type,start_time,end_time,cooldown_start_time,observation_end_time,created_time,updated_time,created_by,updated_by,confidence_level,results_first_available_date,cells,objectives,business,results";
 
 const CellSchema = z.object({
   name: z.string().describe("Cell name, e.g. 'Control' or 'Variant B'"),
@@ -63,6 +63,7 @@ interface Study {
   results_first_available_date?: string;
   cells?: StudyCell[];
   objectives?: Array<{ type?: string; name?: string; is_primary?: boolean; results?: string }>;
+  results?: unknown;
 }
 
 function formatStudy(study: Study): string[] {
@@ -87,6 +88,9 @@ function formatStudy(study: Study): string[] {
       lines.push(`  - ${obj.type ?? "?"}${obj.is_primary ? " (primary)" : ""}${obj.name ? ` — ${obj.name}` : ""}`);
     }
   }
+  if (study.results) {
+    lines.push(`- **Results**: ${JSON.stringify(study.results)}`);
+  }
   return lines;
 }
 
@@ -100,7 +104,7 @@ export function registerExperimentTools(server: McpServer, client: MetaApiClient
 Args:
   - ad_account_id (string): Ad account ID (act_...); the owning business is resolved automatically
   - business_id (string, optional): Override the business the study is created under
-  - type (string): SPLIT_TEST (compare variants on mutually exclusive audiences) or LIFT (measure incremental lift)
+  - type (string): SPLIT_TEST (compare variants on mutually exclusive audiences), LIFT (measure incremental lift), or GEO_LIFT (geographic holdout)
   - name (string): Study name
   - description (string, optional)
   - start_time / end_time (string): YYYY-MM-DD dates; the study starts/ends at midnight
@@ -113,7 +117,7 @@ Entities in cells must already exist (published campaigns, ad sets, or ads). Tes
         .object({
           ad_account_id: z.string(),
           business_id: z.string().optional(),
-          type: z.enum(["SPLIT_TEST", "LIFT"]),
+          type: z.enum(["SPLIT_TEST", "LIFT", "GEO_LIFT"]),
           name: z.string(),
           description: z.string().optional(),
           start_time: z.string().describe("YYYY-MM-DD"),

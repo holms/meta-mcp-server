@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - 2026-12-22
+
+### Added
+
+- Permissions toolset — business access management beyond the official Ads
+  MCP surface (theirs is catalog-only; the public API supports ad accounts
+  too, so both are covered):
+  - `meta_list_asset_assigned_users` — who holds access to an ad account or
+    catalog, with tasks; business auto-resolved from the asset
+  - `meta_list_user_assigned_assets` — inverse view per user/system user
+  - `meta_set_asset_permissions` / `meta_remove_asset_permissions` — task
+    upsert and revocation (MANAGE/ADVERTISE/ANALYZE/DRAFT/AA_ANALYZE)
+  - `meta_list_whatsapp_accounts` — owned + shared WABAs
+- `meta_get_experiment` now renders study `results` when available;
+  GEO_LIFT added to experiment types
+
+### Changed
+
+- The five legacy `meta_*_ad_study` tools are deprecated in favor of the
+  experiments toolset (same capability, verified-against-SDK parameters,
+  KPI objectives, end-now). They remain functional; removal is planned for
+  the next major version.
+
 ## [3.3.0] - 2026-12-21
 
 ### Added

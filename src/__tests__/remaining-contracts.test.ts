@@ -8,6 +8,7 @@ import { registerInstagramTools } from "../tools/instagram.js";
 import { registerUtilityTools } from "../tools/utility.js";
 import { registerChartTools } from "../tools/charts.js";
 import { registerExperimentTools } from "../tools/experiments.js";
+import { registerPermissionTools } from "../tools/permissions.js";
 
 describe("remaining documented contracts", () => {
   const tools = new Map<string, any>();
@@ -384,5 +385,71 @@ describe("experiment tools", () => {
     expect(text).toContain("Control");
     expect(text).toContain("treatment 50%");
     expect(text).toContain("CONVERSIONS (primary)");
+  });
+});
+
+describe("permission tools", () => {
+  const tools = new Map<string, any>();
+  const get = vi.fn(); const post = vi.fn(); const del = vi.fn();
+  beforeEach(() => {
+    tools.clear();
+    get.mockReset().mockResolvedValue({ data: [] });
+    post.mockReset().mockResolvedValue({ success: true });
+    del.mockReset().mockResolvedValue({ success: true });
+    const server = { registerTool(name: string, config: any, run: any) { tools.set(name, { config, run }); } } as unknown as McpServer;
+    const client = { get, post, delete: del } as unknown as MetaApiClient;
+    registerPermissionTools(server, client);
+  });
+  const call = (name: string, args: any) => { const t = tools.get(name); return t.run(t.config.inputSchema.parse(args)); };
+
+
+
+
+
+  it("lists users assigned to an ad account with tasks", async () => {
+    get.mockResolvedValueOnce({ business: { id: "biz1" } });
+    get.mockResolvedValueOnce({ data: [{ id: "u1", name: "Roman", tasks: ["MANAGE", "ADVERTISE"] }], paging: { cursors: {} } });
+    const res = await call("meta_list_asset_assigned_users", { asset_id: "act_1" });
+    expect(res.content[0].text).toContain("MANAGE, ADVERTISE");
+    expect(res.content[0].text).toContain("ad account");
+    expect(get).toHaveBeenLastCalledWith("/act_1/assigned_users", expect.objectContaining({ limit: 25, business: "biz1" }));
+  });
+
+  it("passes business param for catalog lookups", async () => {
+    get.mockResolvedValueOnce({ data: [], paging: { cursors: {} } });
+    await call("meta_list_asset_assigned_users", { asset_id: "cat9", business_id: "b1" });
+    expect(get).toHaveBeenLastCalledWith("/cat9/assigned_users", expect.objectContaining({ business: "b1" }));
+  });
+
+  it("lists assets assigned to a user from both edges", async () => {
+    get.mockImplementation((path: string) => {
+      if (path.includes("assigned_ad_accounts")) return Promise.resolve({ data: [{ id: "act_1", name: "Main" }] });
+      if (path.includes("assigned_product_catalogs")) return Promise.resolve({ data: [{ id: "c1", name: "Shop" }] });
+      return Promise.resolve({ data: [] });
+    });
+    const res = await call("meta_list_user_assigned_assets", { user_id: "u1", business_id: "b1" });
+    const text = res.content[0].text;
+    expect(text).toContain("Main");
+    expect(text).toContain("Shop");
+  });
+
+  it("upserts permissions with user and tasks", async () => {
+    const res = await call("meta_set_asset_permissions", { asset_id: "act_1", user_id: "u1", tasks: ["MANAGE", "ANALYZE"] });
+    expect(post).toHaveBeenLastCalledWith("/act_1/assigned_users", { user: "u1", tasks: ["MANAGE", "ANALYZE"] });
+    expect(res.content[0].text).toContain("MANAGE, ANALYZE");
+  });
+
+  it("removes permissions via delete with user param", async () => {
+    await call("meta_remove_asset_permissions", { asset_id: "c1", user_id: "u1", business_id: "b1" });
+    expect(del).toHaveBeenCalledWith("/c1/assigned_users", undefined, expect.objectContaining({ user: "u1", business: "b1" }));
+  });
+
+  it("lists whatsapp accounts from owned and shared edges", async () => {
+    get.mockImplementation((path: string) => {
+      if (path.includes("owned_whatsapp")) return Promise.resolve({ data: [{ id: "w1", name: "WA main" }] });
+      return Promise.resolve({ data: [] });
+    });
+    const res = await call("meta_list_whatsapp_accounts", { business_id: "b1" });
+    expect(res.content[0].text).toContain("WA main");
   });
 });
