@@ -146,6 +146,79 @@ describe("remaining documented contracts", () => {
     expect(fetch).not.toHaveBeenCalled();
     fetch.mockRestore();
   });
+  describe("meta_get_ad_account_activity filters", () => {
+    const entries = [
+      { event_type: "adset_budget_update", event_time: "2026-01-10T10:00:00Z", actor_id: "u1", actor_name: "Roman", object_id: "as1", object_name: "Ad set one", application_name: "Ads Manager", extra_data: JSON.stringify({ new_value: "5000", old_value: "3000" }) },
+      { event_type: "campaign_created", event_time: "2026-01-09T10:00:00Z", actor_id: "u2", actor_name: "Meta", object_id: "c1", object_name: "Campaign one" },
+      { event_type: "adset_run_status_update", event_time: "2026-01-08T10:00:00Z", actor_id: "u1", actor_name: "Roman", object_id: "as2", object_name: "Ad set two" },
+    ];
+    const paged = { data: entries, paging: { cursors: {} } };
+
+    it("returns translated labels and parsed change details", async () => {
+      get.mockResolvedValueOnce(paged);
+      const res = await call("meta_get_ad_account_activity", { ad_account_id: "act_1" });
+      const text = res.content[0].text;
+      expect(text).toContain("Ad set budget changed");
+      expect(text).toContain("Campaign created");
+      expect(text).toContain("new: 5000");
+      expect(text).toContain("was: 3000");
+      expect(text).toContain("via Ads Manager");
+    });
+
+    it("filters by object_id client-side", async () => {
+      get.mockResolvedValueOnce(paged);
+      const res = await call("meta_get_ad_account_activity", { ad_account_id: "act_1", object_id: "as1" });
+      const text = res.content[0].text;
+      expect(text).toContain("Ad set one");
+      expect(text).not.toContain("Campaign one");
+      expect(text).not.toContain("Ad set two");
+    });
+
+    it("filters by event_category=budget", async () => {
+      get.mockResolvedValueOnce(paged);
+      const res = await call("meta_get_ad_account_activity", { ad_account_id: "act_1", event_category: "budget" });
+      const text = res.content[0].text;
+      expect(text).toContain("Ad set budget changed");
+      expect(text).not.toContain("Campaign created");
+      expect(text).not.toContain("status changed");
+    });
+
+    it("filters by user_id", async () => {
+      get.mockResolvedValueOnce(paged);
+      const res = await call("meta_get_ad_account_activity", { ad_account_id: "act_1", user_id: "u2" });
+      const text = res.content[0].text;
+      expect(text).toContain("Campaign created");
+      expect(text).not.toContain("Ad set budget changed");
+    });
+
+    it("reports empty result when filters match nothing", async () => {
+      get.mockResolvedValueOnce(paged);
+      const res = await call("meta_get_ad_account_activity", { ad_account_id: "act_1", object_id: "nope" });
+      expect(res.content[0].text).toContain("No activity found");
+    });
+
+    it("keeps filtering across pages until limit matches", async () => {
+      // page 1: no matches for object as9; page 2: one match
+      get.mockResolvedValueOnce({ data: entries, paging: { cursors: { after: "cur1" } } });
+      get.mockResolvedValueOnce({
+        data: [{ event_type: "ad_updated", event_time: "2026-01-07T10:00:00Z", actor_id: "u1", object_id: "as9", object_name: "Target ad" }],
+        paging: { cursors: {} },
+      });
+      const res = await call("meta_get_ad_account_activity", { ad_account_id: "act_1", object_id: "as9" });
+      expect(res.content[0].text).toContain("Target ad");
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(get).toHaveBeenLastCalledWith("/act_1/activities", expect.objectContaining({ after: "cur1" }));
+    });
+
+    it("returns structured JSON entries with event_label when response_format=json", async () => {
+      get.mockResolvedValueOnce(paged);
+      const res = await call("meta_get_ad_account_activity", { ad_account_id: "act_1", response_format: "json" });
+      const parsed = JSON.parse(res.content[0].text);
+      expect(parsed[0].event_label).toBe("Ad set budget changed");
+      expect(parsed[0].extra_parsed.new_value).toBe("5000");
+    });
+  });
+
 });
 
 function tokenError(code = 190, error_subcode = 2069032) {
@@ -206,4 +279,7 @@ describe("bounded page-token refresh", () => {
     const error = tokenError(); const post = vi.spyOn(axios, "post").mockRejectedValue(error); const get = vi.spyOn(axios, "get");
     await expect(client.post("/p/feed", {}, "stale")).rejects.toBe(error); expect(post).toHaveBeenCalledTimes(1); expect(get).not.toHaveBeenCalled();
   });
+
+
+
 });

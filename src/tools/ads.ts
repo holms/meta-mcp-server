@@ -2794,52 +2794,214 @@ Returns the created video object. Video processing continues asynchronously — 
     "meta_get_ad_account_activity",
     {
       title: "Get Ad Account Activity Log",
-      description: `Gets the activity/change log for an ad account.
+      description: `Gets the activity/change log for an ad account — who changed budgets, status, targeting, or creatives, including Meta system-generated changes. Mirrors the Ads Manager campaign history page.
 
 Args:
   - ad_account_id (string): Ad account ID
-  - limit (number): Max results (default 25)
+  - limit (number): Max results (default 25, up to 100)
+  - object_id (string, optional): Only entries for this campaign/ad set/ad/creative ID (exact match on the changed object)
+  - user_id (string, optional): Only entries by this actor ID (use actor_id values from previous entries)
+  - event_category (string, optional): One of: account, ad, ad_set, audience, bid, budget, campaign, date, status, targeting, ad_keywords
   - since (string, optional): Start date YYYY-MM-DD
-  - until (string, optional): End date YYYY-MM-DD`,
+  - until (string, optional): End date YYYY-MM-DD
+  - after (string, optional): Pagination cursor
+
+Returns entries newest-first with translated event labels, actor, object, application, timestamp, and parsed old/new change details. Filtering by object/user/category is applied client-side over the account's history.`,
       inputSchema: z
         .object({
           ad_account_id: z.string(),
           limit: z.number().int().min(1).max(100).default(25),
+          object_id: z.string().optional().describe("Only entries for this object ID"),
+          user_id: z.string().optional().describe("Only entries by this actor ID"),
+          event_category: z.enum(["account", "ad", "ad_set", "audience", "bid", "budget", "campaign", "date", "status", "targeting", "ad_keywords"]).optional(),
           since: z.string().optional(),
           until: z.string().optional(),
+          after: z.string().optional(),
           response_format: ResponseFormatSchema,
         })
         .strict(),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ ad_account_id, limit, since, until, response_format }) => {
+    async ({ ad_account_id, limit, object_id, user_id, event_category, since, until, after, response_format }) => {
       try {
-        const params: Record<string, unknown> = { limit };
-        if (since) params.since = since;
-        if (until) params.until = until;
+        // Translated labels for the most common event types, mirroring Ads
+        // Manager's history phrasing. Unknown types fall back to the raw code.
+        const EVENT_LABELS: Record<string, string> = {
+          ad_account_billing_charge: "Billing charge",
+          ad_account_billing_charge_failed: "Billing charge failed",
+          ad_account_billing_chargeback: "Billing chargeback",
+          ad_account_billing_chargeback_reversal: "Chargeback reversed",
+          ad_account_billing_decline: "Card declined",
+          ad_account_billing_update_payment_method: "Payment method updated",
+          ad_account_add_user_to_role: "User added to account",
+          ad_account_remove_user_from_role: "User removed from account",
+          ad_account_update_status: "Account status changed",
+          ad_reviewed: "Ad reviewed",
+          ad_reviewed_downgraded: "Ad review: approved with limitations",
+          ad_favorite: "Ad marked as favorite",
+          campaign_created: "Campaign created",
+          campaign_updated: "Campaign updated",
+          campaign_deleted: "Campaign deleted",
+          adset_created: "Ad set created",
+          adset_updated: "Ad set updated",
+          adset_deleted: "Ad set deleted",
+          ad_created: "Ad created",
+          ad_updated: "Ad updated",
+          ad_deleted: "Ad deleted",
+          create_audience: "Audience created",
+          update_audience: "Audience updated",
+          delete_audience: "Audience deleted",
+          campaign_bid_update: "Campaign bid changed",
+          campaign_budget_update: "Campaign budget changed",
+          campaign_run_status_update: "Campaign status changed",
+          adset_bid_update: "Ad set bid changed",
+          adset_budget_update: "Ad set budget changed",
+          adset_run_status_update: "Ad set status changed",
+          adset_targeting_update: "Ad set targeting changed",
+          adset_schedule_update: "Ad set schedule changed",
+          ad_bid_update: "Ad bid changed",
+          ad_run_status_update: "Ad status changed",
+          ad_creative_update: "Ad creative changed",
+          budget_saver: "Budget saver applied",
+          update_campaign_run_status: "Campaign status changed",
+          update_campaign_budget: "Campaign budget changed",
+          update_campaign_bid_strategy: "Campaign bid strategy changed",
+          update_campaign_schedule: "Campaign schedule changed",
+          update_ad_set_run_status: "Ad set status changed",
+          update_ad_set_budget: "Ad set budget changed",
+          update_ad_set_bid_adjustments: "Ad set bid changed",
+          update_ad_set_targeting: "Ad set targeting changed",
+          update_ad_set_schedule: "Ad set schedule changed",
+          update_ad_set_optimization_goal: "Ad set optimization goal changed",
+          update_ad_run_status: "Ad status changed",
+          update_ad_creative: "Ad creative changed",
+          add_images: "Images added",
+          edit_images: "Images edited",
+          delete_images: "Images deleted",
+          add_videos: "Videos added",
+          edit_videos: "Videos edited",
+          delete_videos: "Videos deleted",
+          create_campaign_group: "Campaign created",
+          create_ad_set_group: "Ad set created",
+          create_ad_group: "Ad created",
+        };
+        // Maps official categories to event_type matchers (prefix or exact).
+        const isAdSet = (et: string) => et.includes("ad_set") || et.startsWith("adset");
+        const CATEGORY_MATCH: Record<string, (et: string) => boolean> = {
+          account: (et) => et.includes("account"),
+          ad: (et) => (/(^|_)ad(_|$)/.test(et) || et.includes("creative") || et.includes("image") || et.includes("video")) && !isAdSet(et) && !et.includes("account") && !et.includes("audience"),
+          ad_set: isAdSet,
+          audience: (et) => et.includes("audience"),
+          bid: (et) => et.includes("bid"),
+          budget: (et) => et.includes("budget"),
+          campaign: (et) => et.includes("campaign"),
+          date: (et) => et.includes("schedule") || et.includes("date"),
+          status: (et) => et.includes("run_status") || et.includes("status"),
+          targeting: (et) => et.includes("targeting"),
+          ad_keywords: (et) => et.includes("keyword"),
+        };
 
-        const data = await client.get<MetaPaginatedResponse<{
+        interface ActivityEntry {
           event_type: string;
           event_time: string;
           actor_id?: string;
           actor_name?: string;
           object_id?: string;
           object_name?: string;
+          object_type?: string;
+          application_name?: string;
           extra_data?: string;
-        }>>(`/${ad_account_id}/activities`, params);
-
-        if (!data.data?.length) {
-          return { content: [{ type: "text", text: "No activity found." }] };
         }
+
+        // Client-side filtering needs enough raw entries: fetch pages until we
+        // collect `limit` matches or run out (capped to avoid runaway scans).
+        const needsFilter = !!(object_id || user_id || event_category);
+        const matches: ActivityEntry[] = [];
+        let cursor: string | undefined = after;
+        let scanned = 0;
+        const MAX_PAGES = 8;
+        let lastPaging: MetaPaginatedResponse<ActivityEntry>["paging"] | undefined;
+
+        for (let page = 0; page < MAX_PAGES; page++) {
+          const params: Record<string, unknown> = {
+            limit: needsFilter ? 100 : limit,
+            fields: "event_type,event_time,actor_id,actor_name,object_id,object_name,object_type,application_name,extra_data",
+          };
+          if (since) params.since = since;
+          if (until) params.until = until;
+          if (cursor) params.after = cursor;
+
+          const data = await client.get<MetaPaginatedResponse<ActivityEntry>>(
+            `/${ad_account_id}/activities`,
+            params
+          );
+          lastPaging = data.paging;
+          if (!data.data?.length) break;
+          scanned += data.data.length;
+
+          for (const entry of data.data) {
+            if (object_id && entry.object_id !== object_id) continue;
+            if (user_id && entry.actor_id !== user_id) continue;
+            if (event_category) {
+              const matcher = CATEGORY_MATCH[event_category];
+              if (matcher && !matcher(entry.event_type ?? "")) continue;
+            }
+            matches.push(entry);
+            if (matches.length >= limit) break;
+          }
+          if (matches.length >= limit) break;
+          const next = data.paging?.cursors?.after;
+          if (!next || data.data.length === 0) break;
+          cursor = next;
+          if (!needsFilter) break;
+        }
+
+        if (!matches.length) {
+          return { content: [{ type: "text", text: "No activity found matching the filters." }] };
+        }
+
+        const decorate = (entry: ActivityEntry) => ({
+          ...entry,
+          event_label: EVENT_LABELS[entry.event_type] ?? entry.event_type,
+          extra_parsed: (() => {
+            if (!entry.extra_data) return undefined;
+            try { return JSON.parse(entry.extra_data); } catch { return undefined; }
+          })(),
+        });
 
         if (response_format === "json") {
-          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+          return { content: [{ type: "text", text: JSON.stringify(matches.map(decorate), null, 2) }] };
         }
 
-        const lines = [`# Ad Account Activity (${data.data.length})`, ""];
-        for (const act of data.data) {
-          lines.push(`- **${act.event_type}** by ${act.actor_name ?? act.actor_id ?? "unknown"} (${formatDate(act.event_time)})${act.object_name ? ` — ${act.object_name}` : ""}`);
+        const lines = [`# Ad Account Activity (${matches.length}${needsFilter ? ` of ${scanned} scanned` : ""})`, ""];
+        for (const entry of matches) {
+          const label = EVENT_LABELS[entry.event_type] ?? entry.event_type;
+          const actor = entry.actor_name ?? entry.actor_id ?? "unknown";
+          const obj = entry.object_name ? ` — ${entry.object_name}` : "";
+          lines.push(`## ${label}`);
+          lines.push(`- **By**: ${actor}${entry.application_name ? ` via ${entry.application_name}` : ""} · ${formatDate(entry.event_time)}${obj}`);
+          if (entry.extra_data) {
+            try {
+              const extra = JSON.parse(entry.extra_data);
+              const parts: string[] = [];
+              for (const key of ["new_value", "old_value"]) {
+                if (extra[key] !== undefined) {
+                  const v = typeof extra[key] === "object" ? JSON.stringify(extra[key]) : String(extra[key]);
+                  parts.push(key === "new_value" ? `new: ${truncateField(v, 80)}` : `was: ${truncateField(v, 80)}`);
+                }
+              }
+              if (parts.length) {
+                lines.push(`- **Change**: ${parts.join(" · ")}`);
+              } else {
+                const compact = truncateField(JSON.stringify(extra), 100);
+                if (compact !== "{}") lines.push(`- **Details**: ${compact}`);
+              }
+            } catch { /* extra_data not JSON — skip */ }
+          }
+          lines.push("");
         }
+        const nextCursor = lastPaging?.cursors?.after;
+        if (nextCursor) lines.push(buildPaginationNote(matches.length, nextCursor));
         return { content: [{ type: "text", text: truncate(lines.join("\n"), "activities") }] };
       } catch (error) {
         return errorResult(error);

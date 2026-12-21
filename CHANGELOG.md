@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-21
+
+### Changed
+
+- `meta_get_ad_account_activity` upgraded toward parity with the official Ads
+  MCP activity log: explicit field selection (actor/object/application names
+  now resolve instead of "unknown"), new filters `object_id`, `user_id`, and
+  `event_category` (account, ad, ad_set, audience, bid, budget, campaign, date,
+  status, targeting, ad_keywords — applied client-side over paged history),
+  cursor pagination via `after`, translated human-readable event labels, and
+  parsed old/new change details from `extra_data`.
+
 ## [3.1.2] - 2026-12-21
 
 ### Fixed
