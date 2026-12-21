@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-21
+
+### Added
+
+- Experiments toolset — split tests (A/B) and lift studies through the Ad
+  Study API, closing the `ads_experiment_*` gap with the official Ads MCP:
+  - `meta_create_experiment` — SPLIT_TEST or LIFT with cells (treatment
+    percentages + campaign/ad set/ad entities), KPI objectives, schedule;
+    resolves the owning business from the ad account automatically
+  - `meta_list_experiments` — account-scoped listing
+  - `meta_get_experiment` — full study details with cells and objectives
+  - `meta_update_experiment` — edit name/schedule/cells, `end_now` to finish
+    early while preserving results
+  - `meta_delete_experiment` — cancel without preserving results
+
 ## [3.2.0] - 2026-12-21
 
 ### Changed

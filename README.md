@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <code>242 tools</code> &bull;
+  <code>247 tools</code> &bull;
   <code>7 platforms</code> &bull;
   <code>Graph API v26.0</code>
 </p>
@@ -27,7 +27,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
-  <a href="#complete-tool-reference">All 242 Tools</a> &bull;
+  <a href="#complete-tool-reference">All 247 Tools</a> &bull;
   <a href="#configuration">Configuration</a> &bull;
   <a href="#architecture">Architecture</a>
 </p>
@@ -60,7 +60,7 @@ Add to your MCP client config:
 }
 ```
 
-That's it. Your AI assistant now has access to 242 Meta tools.
+That's it. Your AI assistant now has access to 247 Meta tools.
 
 > Need a token? Go to the [Graph API Explorer](https://developers.facebook.com/tools/explorer), select your app, and generate one. See [Configuration](#configuration) for details.
 
@@ -330,7 +330,7 @@ Full Instagram Business API — publishing, DMs, engagement, discovery, and anal
 | `meta_send_instagram_media_message` | Send an image or link via DM |
 | `meta_get_instagram_available_catalogs` | List product catalogs available for Instagram Shopping on a professional account |
 
-### Ads Manager — 79 tools
+### Ads Manager — 84 tools
 
 Complete ad campaign lifecycle — create, optimize, test, analyze, and automate. Includes Advantage+ migration, A/B testing, and comprehensive pixel management.
 
@@ -414,6 +414,11 @@ Complete ad campaign lifecycle — create, optimize, test, analyze, and automate
 | `meta_check_experiment_eligibility` | Check whether campaigns/ad sets can run A/B tests or holdouts |
 | `meta_get_ad_errors` | Get delivery errors and policy issues for ads |
 | `meta_boost_instagram_post` | Boost an existing Instagram post as an ad |
+| `meta_create_experiment` | Create an A/B split test or lift study (cells, KPI objectives, schedule) |
+| `meta_list_experiments` | List experiments for an ad account |
+| `meta_get_experiment` | Get experiment details — cells, objectives, confidence |
+| `meta_update_experiment` | Update experiment or end it early preserving results |
+| `meta_delete_experiment` | Delete experiment (cancels without preserving results) |
 | `meta_send_offline_event` | Send an offline conversion event for in-store purchases, phone orders, or other offline conversions |
 
 ### Threads — 26 tools

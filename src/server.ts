@@ -13,6 +13,7 @@ import { registerUtilityTools } from "./tools/utility.js";
 import { registerChartTools } from "./tools/charts.js";
 import { registerCommerceTools } from "./tools/commerce.js";
 import { registerSchedulingTools } from "./tools/scheduling.js";
+import { registerExperimentTools } from "./tools/experiments.js";
 import {
   captureToolError,
   errorReportingEnabled,
@@ -38,12 +39,13 @@ const TOOLSETS: Record<string, ToolRegistrar> = {
   charts: (s) => registerChartTools(s),
   commerce: registerCommerceTools,
   scheduling: registerSchedulingTools,
+  experiments: registerExperimentTools,
 };
 
 /**
  * META_TOOLSETS: comma-separated allowlist of toolsets to register
  * (pages, instagram, threads, ads, audiences, insights, ad_library,
- * conversions, utility, charts, commerce, scheduling). Unset = all.
+ * conversions, utility, charts, commerce, scheduling, experiments). Unset = all.
  */
 function enabledToolsets(env: NodeJS.ProcessEnv = process.env): ToolRegistrar[] {
   const raw = env.META_TOOLSETS?.trim();

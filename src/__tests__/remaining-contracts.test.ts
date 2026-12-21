@@ -7,6 +7,7 @@ import { registerPageTools } from "../tools/pages.js";
 import { registerInstagramTools } from "../tools/instagram.js";
 import { registerUtilityTools } from "../tools/utility.js";
 import { registerChartTools } from "../tools/charts.js";
+import { registerExperimentTools } from "../tools/experiments.js";
 
 describe("remaining documented contracts", () => {
   const tools = new Map<string, any>();
@@ -282,4 +283,106 @@ describe("bounded page-token refresh", () => {
 
 
 
+});
+
+describe("experiment tools", () => {
+  const tools = new Map<string, any>();
+  const get = vi.fn(); const post = vi.fn(); const del = vi.fn();
+  beforeEach(() => {
+    tools.clear();
+    get.mockReset().mockResolvedValue({ data: [] });
+    post.mockReset().mockResolvedValue({ id: "study_1" });
+    del.mockReset().mockResolvedValue({ success: true });
+    const server = { registerTool(name: string, config: any, run: any) { tools.set(name, { config, run }); } } as unknown as McpServer;
+    const client = { get, post, delete: del } as unknown as MetaApiClient;
+    registerExperimentTools(server, client);
+  });
+  const call = (name: string, args: any) => { const t = tools.get(name); return t.run(t.config.inputSchema.parse(args)); };
+
+  it("resolves business from ad account and creates a split test", async () => {
+    get.mockResolvedValueOnce({ business: { id: "biz_9" } });
+    const res = await call("meta_create_experiment", {
+      ad_account_id: "act_1", type: "SPLIT_TEST", name: "Creative A vs B",
+      start_time: "2030-01-15", end_time: "2030-01-22",
+      cells: [
+        { name: "Control", treatment_percentage: 50, adsets: ["as1"] },
+        { name: "Variant", treatment_percentage: 50, adsets: ["as2"] },
+      ],
+    });
+    expect(res.content[0].text).toContain("study_1");
+    expect(post).toHaveBeenLastCalledWith("/biz_9/ad_studies", expect.objectContaining({
+      type: "SPLIT_TEST",
+      name: "Creative A vs B",
+      start_time: Math.floor(new Date("2030-01-15T00:00:00Z").getTime() / 1000),
+      cells: [
+        { name: "Control", treatment_percentage: 50, adsets: ["as1"] },
+        { name: "Variant", treatment_percentage: 50, adsets: ["as2"] },
+      ],
+    }));
+  });
+
+  it("errors clearly when no business can be resolved", async () => {
+    get.mockResolvedValueOnce({});
+    const res = await call("meta_create_experiment", {
+      ad_account_id: "act_1", type: "LIFT", name: "x",
+      start_time: "2030-01-15", end_time: "2030-01-22",
+      cells: [{ name: "A", treatment_percentage: 50, adsets: ["as1"] }],
+    });
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("business_id");
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("honours explicit business_id without probing the account", async () => {
+    await call("meta_create_experiment", {
+      ad_account_id: "act_1", business_id: "biz_explicit", type: "LIFT", name: "x",
+      start_time: "2030-01-15", end_time: "2030-01-22",
+      cells: [{ name: "A", treatment_percentage: 50, adsets: ["as1"] }],
+    });
+    expect(post).toHaveBeenLastCalledWith("/biz_explicit/ad_studies", expect.anything());
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("lists experiments for an ad account", async () => {
+    get.mockResolvedValueOnce({ data: [{ id: "st1", name: "Test A", type: "SPLIT_TEST", start_time: "2030-01-15T00:00:00+0000" }], paging: { cursors: {} } });
+    const res = await call("meta_list_experiments", { ad_account_id: "act_1" });
+    expect(res.content[0].text).toContain("Test A");
+    expect(get).toHaveBeenLastCalledWith("/act_1/ad_studies", expect.objectContaining({ limit: 25 }));
+  });
+
+  it("end_now sets end_time to now on update", async () => {
+    const before = Math.floor(Date.now() / 1000);
+    await call("meta_update_experiment", { study_id: "st1", end_now: true });
+    const after = Math.floor(Date.now() / 1000);
+    const [, body] = post.mock.calls[0];
+    expect(body.end_time).toBeGreaterThanOrEqual(before);
+    expect(body.end_time).toBeLessThanOrEqual(after);
+  });
+
+  it("rejects update with no fields", async () => {
+    const res = await call("meta_update_experiment", { study_id: "st1" });
+    expect(res.isError).toBe(true);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("deletes experiment by id with a results-loss warning", async () => {
+    const res = await call("meta_delete_experiment", { study_id: "st1" });
+    expect(del).toHaveBeenCalledWith("/st1");
+    expect(res.content[0].text).toContain("not preserved");
+  });
+
+  it("formats study details with cells and objectives", async () => {
+    get.mockResolvedValueOnce({
+      id: "st1", name: "Big test", type: "SPLIT_TEST",
+      start_time: "2030-01-15T00:00:00+0000", end_time: "2030-01-22T00:00:00+0000",
+      cells: [{ id: "c1", name: "Control", treatment_percentage: 50, ad_entities_count: 2 }],
+      objectives: [{ type: "CONVERSIONS", is_primary: true }],
+    });
+    const res = await call("meta_get_experiment", { study_id: "st1" });
+    const text = res.content[0].text;
+    expect(text).toContain("Big test");
+    expect(text).toContain("Control");
+    expect(text).toContain("treatment 50%");
+    expect(text).toContain("CONVERSIONS (primary)");
+  });
 });
