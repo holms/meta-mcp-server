@@ -1330,4 +1330,152 @@ Args:
       }
     }
   );
+  // ─── Catalog Event Sources (pixel/app ↔ catalog linking) ────────────────
+  server.registerTool(
+    "meta_connect_catalog_event_source",
+    {
+      title: "Connect Event Source to Catalog",
+      description: `Links a pixel or app as an event source for a product catalog — required for dynamic ads (DPA) so Meta can match catalog items to user activity.
+
+Args:
+  - catalog_id (string): Product catalog ID
+  - source_ids (string[]): Pixel or app IDs to connect`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          source_ids: z.array(z.string()).min(1),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ catalog_id, source_ids, response_format }) => {
+      try {
+        const result = await client.post<Record<string, unknown>>(`/${catalog_id}/external_event_sources`, {
+          external_event_sources: source_ids,
+        });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `# Event source connected\n\n- **Catalog**: ${catalog_id}\n- **Sources**: ${source_ids.join(", ")}` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_list_catalog_event_sources",
+    {
+      title: "List Catalog Event Sources",
+      description: `Lists pixels and apps connected as event sources to a product catalog.
+
+Args:
+  - catalog_id (string): Product catalog ID`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ catalog_id, response_format }) => {
+      try {
+        const data = await client.get<MetaPaginatedResponse<{ id: string; name?: string; source_type?: string }>>(`/${catalog_id}/external_event_sources`, { limit: 100 });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        if (!data.data?.length) {
+          return { content: [{ type: "text", text: "No event sources connected to this catalog." }] };
+        }
+        const lines = [`# Event Sources for catalog ${catalog_id} (${data.data.length})`, ""];
+        for (const src of data.data) {
+          lines.push(`- **${src.name ?? src.id}** — id ${src.id}${src.source_type ? ` · ${src.source_type}` : ""}`);
+        }
+        return { content: [{ type: "text", text: lines.join("\n") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_disconnect_catalog_event_source",
+    {
+      title: "Disconnect Event Source from Catalog",
+      description: `Removes pixel/app event sources from a product catalog. Dynamic ads depending on these signals will stop matching user activity to catalog items.
+
+Args:
+  - catalog_id (string): Product catalog ID
+  - source_ids (string[]): Pixel or app IDs to disconnect`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          source_ids: z.array(z.string()).min(1),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ catalog_id, source_ids, response_format }) => {
+      try {
+        const result = await client.delete<Record<string, unknown>>(`/${catalog_id}/external_event_sources`, undefined, {
+          external_event_sources: JSON.stringify(source_ids),
+        });
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+        }
+        return { content: [{ type: "text", text: `# Event source disconnected\n\n- **Catalog**: ${catalog_id}\n- **Removed**: ${source_ids.join(", ")}` }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "meta_get_batch_request_status",
+    {
+      title: "Get Catalog Batch Request Status",
+      description: `Checks the status of an async catalog batch request (created by meta_batch_catalog_items) — whether items were processed, and errors for invalid rows.
+
+Args:
+  - catalog_id (string): Product catalog ID
+  - handle (string): Batch handle returned by meta_batch_catalog_items
+  - load_ids_of_invalid_requests (boolean, optional): Include IDs of failed items`,
+      inputSchema: z
+        .object({
+          catalog_id: z.string(),
+          handle: z.string(),
+          error_priority: z.string().optional(),
+          load_ids_of_invalid_requests: z.boolean().optional(),
+          response_format: ResponseFormatSchema,
+        })
+        .strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ catalog_id, handle, error_priority, load_ids_of_invalid_requests, response_format }) => {
+      try {
+        const params: Record<string, unknown> = { handle };
+        if (error_priority) params.error_priority = error_priority;
+        if (load_ids_of_invalid_requests !== undefined) params.load_ids_of_invalid_requests = load_ids_of_invalid_requests;
+        const data = await client.get<MetaPaginatedResponse<Record<string, unknown>>>(`/${catalog_id}/check_batch_request_status`, params);
+        if (response_format === "json") {
+          return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+        }
+        const lines = [`# Batch Request Status — ${handle}`, ""];
+        if (data.data?.length) {
+          for (const row of data.data) {
+            lines.push(`- ${JSON.stringify(row)}`);
+          }
+        } else {
+          lines.push("No status rows returned — the batch may still be processing.");
+        }
+        return { content: [{ type: "text", text: truncate(lines.join("\n"), "batch status") }] };
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
 }

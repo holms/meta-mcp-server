@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.0] - 2026-12-22
+
+### Added
+
+- Catalog deep management tail — the public-API maximum, closing the
+  remaining implementable `ads_catalog_*` gap:
+  - `meta_connect_catalog_event_source` / `meta_list_catalog_event_sources` /
+    `meta_disconnect_catalog_event_source` — pixel/app ↔ catalog linking for
+    dynamic ads
+  - `meta_get_batch_request_status` — async batch processing status for
+    `meta_batch_catalog_items`
+
 ## [3.4.0] - 2026-12-22
 
 ### Added

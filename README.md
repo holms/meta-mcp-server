@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <code>252 tools</code> &bull;
+  <code>256 tools</code> &bull;
   <code>7 platforms</code> &bull;
   <code>Graph API v26.0</code>
 </p>
@@ -27,7 +27,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
-  <a href="#complete-tool-reference">All 252 Tools</a> &bull;
+  <a href="#complete-tool-reference">All 256 Tools</a> &bull;
   <a href="#configuration">Configuration</a> &bull;
   <a href="#architecture">Architecture</a>
 </p>
@@ -60,7 +60,7 @@ Add to your MCP client config:
 }
 ```
 
-That's it. Your AI assistant now has access to 252 Meta tools.
+That's it. Your AI assistant now has access to 256 Meta tools.
 
 > Need a token? Go to the [Graph API Explorer](https://developers.facebook.com/tools/explorer), select your app, and generate one. See [Configuration](#configuration) for details.
 
@@ -459,7 +459,7 @@ Full Threads API — publishing with GIFs, reply controls, location tagging, cro
 | `threads_get_trending_topics` | Live trending topics board per country — BR/JP/TW/US/VN (uses the Threads app token) |
 | `threads_get_trending_posts` | Top/recent posts for a trend — needs Trending Topics advanced access |
 
-### Commerce — 27 tools
+### Commerce — 31 tools
 
 Product catalog management for Facebook and Instagram shops — catalogs, feeds, product sets, feed rules, and bulk item validation.
 
@@ -475,6 +475,10 @@ Product catalog management for Facebook and Instagram shops — catalogs, feeds,
 | `meta_update_product` | Update product details (name, price, availability, etc.) |
 | `meta_delete_product` | Delete a product from a catalog |
 | `meta_batch_catalog_items` | Batch-create or validate catalog items via items_batch |
+| `meta_connect_catalog_event_source` | Link pixel/app as catalog event source (needed for dynamic ads) |
+| `meta_list_catalog_event_sources` | List event sources connected to a catalog |
+| `meta_disconnect_catalog_event_source` | Remove event sources from a catalog |
+| `meta_get_batch_request_status` | Check async catalog batch processing status/errors |
 | `meta_list_product_feeds` | List product feeds for a catalog |
 | `meta_create_product_feed` | Create a product feed to automatically sync products from a URL |
 | `meta_update_product_feed` | Update a product feed (URL, schedule) |

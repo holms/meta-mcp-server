@@ -9,6 +9,7 @@ import { registerUtilityTools } from "../tools/utility.js";
 import { registerChartTools } from "../tools/charts.js";
 import { registerExperimentTools } from "../tools/experiments.js";
 import { registerPermissionTools } from "../tools/permissions.js";
+import { registerCommerceTools } from "../tools/commerce.js";
 
 describe("remaining documented contracts", () => {
   const tools = new Map<string, any>();
@@ -451,5 +452,45 @@ describe("permission tools", () => {
     });
     const res = await call("meta_list_whatsapp_accounts", { business_id: "b1" });
     expect(res.content[0].text).toContain("WA main");
+  });
+});
+
+describe("catalog event source + batch status tools", () => {
+  const tools = new Map<string, any>();
+  const get = vi.fn(); const post = vi.fn(); const del = vi.fn();
+  beforeEach(() => {
+    tools.clear();
+    get.mockReset().mockResolvedValue({ data: [] });
+    post.mockReset().mockResolvedValue({ success: true });
+    del.mockReset().mockResolvedValue({ success: true });
+    const server = { registerTool(name: string, config: any, run: any) { tools.set(name, { config, run }); } } as unknown as McpServer;
+    const client = { get, post, delete: del } as unknown as MetaApiClient;
+    registerCommerceTools(server, client);
+  });
+  const call = (name: string, args: any) => { const t = tools.get(name); return t.run(t.config.inputSchema.parse(args)); };
+
+  it("connects event sources with the documented payload shape", async () => {
+    const res = await call("meta_connect_catalog_event_source", { catalog_id: "cat1", source_ids: ["px1", "px2"] });
+    expect(post).toHaveBeenLastCalledWith("/cat1/external_event_sources", { external_event_sources: ["px1", "px2"] });
+    expect(res.content[0].text).toContain("px1, px2");
+  });
+
+  it("lists event sources", async () => {
+    get.mockResolvedValueOnce({ data: [{ id: "px1", name: "Main pixel", source_type: "PIXEL" }] });
+    const res = await call("meta_list_catalog_event_sources", { catalog_id: "cat1" });
+    expect(res.content[0].text).toContain("Main pixel");
+    expect(get).toHaveBeenLastCalledWith("/cat1/external_event_sources", expect.objectContaining({ limit: 100 }));
+  });
+
+  it("disconnects event sources via delete with serialized ids", async () => {
+    await call("meta_disconnect_catalog_event_source", { catalog_id: "cat1", source_ids: ["px1"] });
+    expect(del).toHaveBeenCalledWith("/cat1/external_event_sources", undefined, expect.objectContaining({ external_event_sources: '["px1"]' }));
+  });
+
+  it("checks batch request status with handle", async () => {
+    get.mockResolvedValueOnce({ data: [{ status: "finished", errors_total_count: 0 }] });
+    const res = await call("meta_get_batch_request_status", { catalog_id: "cat1", handle: "h123" });
+    expect(get).toHaveBeenLastCalledWith("/cat1/check_batch_request_status", expect.objectContaining({ handle: "h123" }));
+    expect(res.content[0].text).toContain("finished");
   });
 });
