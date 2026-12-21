@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <code>238 tools</code> &bull;
+  <code>242 tools</code> &bull;
   <code>7 platforms</code> &bull;
   <code>Graph API v26.0</code>
 </p>
@@ -27,7 +27,7 @@
 <p align="center">
   <a href="#quick-start">Quick Start</a> &bull;
   <a href="#what-you-can-do">What You Can Do</a> &bull;
-  <a href="#complete-tool-reference">All 238 Tools</a> &bull;
+  <a href="#complete-tool-reference">All 242 Tools</a> &bull;
   <a href="#configuration">Configuration</a> &bull;
   <a href="#architecture">Architecture</a>
 </p>
@@ -60,7 +60,7 @@ Add to your MCP client config:
 }
 ```
 
-That's it. Your AI assistant now has access to 238 Meta tools.
+That's it. Your AI assistant now has access to 242 Meta tools.
 
 > Need a token? Go to the [Graph API Explorer](https://developers.facebook.com/tools/explorer), select your app, and generate one. See [Configuration](#configuration) for details.
 
