@@ -1,0 +1,49 @@
+# npm trusted publishing — one-time setup (on npmjs.com, after the first
+# manual publish of the package):
+#   package Settings -> Trusted Publishers -> GitHub Actions ->
+#   repository: holms/meta-mcp-server-next, workflow: publish.yml
+# Then every release is: bump version in package.json, `git tag vX.Y.Z`,
+# `git push --tags` — CI tests, builds and publishes with provenance,
+# no tokens anywhere.
+#
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # required for npm trusted publishing (OIDC)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+      # npm trusted publishing requires npm CLI 11.5.1+; the version bundled
+      # with Node is older, so upgrade explicitly. No NODE_AUTH_TOKEN needed —
+      # authentication happens via GitHub OIDC.
+      - run: npm install -g npm@latest
+
+      - name: Verify tag matches package.json version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "$PKG" ]; then
+            echo "Tag v$TAG does not match package.json version $PKG"
+            exit 1
+          fi
+
+      - run: npm publish
