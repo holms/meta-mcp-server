@@ -637,16 +637,27 @@ Args:
   - page_id (string): Facebook Page ID
   - url (string): Public URL of the image
   - caption (string, optional): Photo caption/message
-  - published (boolean): Default true`,
+  - published (boolean): Default true. Set false together with scheduled_publish_time to schedule
+  - scheduled_publish_time (number, optional): Unix timestamp 10 minutes to 30 days ahead; requires published=false`,
       inputSchema: z
         .object({
           page_id: z.string(),
           url: z.string().url().describe("Public image URL"),
           caption: z.string().optional(),
           published: z.boolean().default(true),
+          scheduled_publish_time: z.number().int().optional().describe("Unix timestamp (10 minutes to 30 days ahead; requires published=false)"),
           response_format: ResponseFormatSchema,
         })
-        .strict(),
+        .strict()
+        .superRefine((args, context) => {
+          if (args.scheduled_publish_time !== undefined) {
+            if (args.published) context.addIssue({ code: "custom", message: "Set published=false when scheduling a photo post", path: ["published"] });
+            const now = Math.floor(Date.now() / 1000);
+            if (args.scheduled_publish_time < now + 600 || args.scheduled_publish_time > now + 30 * 24 * 60 * 60) {
+              context.addIssue({ code: "custom", message: "Scheduled time must be 10 minutes to 30 days in the future", path: ["scheduled_publish_time"] });
+            }
+          }
+        }),
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -654,11 +665,12 @@ Args:
         openWorldHint: false,
       },
     },
-    async ({ page_id, url, caption, published, response_format }) => {
+    async ({ page_id, url, caption, published, scheduled_publish_time, response_format }) => {
       try {
         const pageToken = client.requirePageToken(page_id);
         const fields: Record<string, unknown> = { url, published };
         if (caption) fields.message = caption;
+        if (scheduled_publish_time !== undefined) fields.scheduled_publish_time = scheduled_publish_time;
 
         const result = await client.post<{ id: string; post_id?: string }>(
           `/${page_id}/photos`,
@@ -670,10 +682,11 @@ Args:
           return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
         }
 
+        const status = scheduled_publish_time !== undefined ? "scheduled" : "posted";
         return {
           content: [{
             type: "text",
-            text: `Photo posted.\n\n- **Photo ID**: \`${result.id}\`${result.post_id ? `\n- **Post ID**: \`${result.post_id}\`` : ""}`,
+            text: `Photo ${status}.\n\n- **Photo ID**: \`${result.id}\`${result.post_id ? `\n- **Post ID**: \`${result.post_id}\`` : ""}`,
           }],
         };
       } catch (error) {
