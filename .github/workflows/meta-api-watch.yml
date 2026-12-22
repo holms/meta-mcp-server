@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p /tmp/watch && cd /tmp/watch
           npm init -y >/dev/null
-          npm i playwright@1.56.1 --no-audit --no-fund
+          npm i playwright@1.66.1 --no-audit --no-fund
           npx playwright install --with-deps chromium
           cp "$GITHUB_WORKSPACE/scripts/watch-meta-api.mjs" .
 
