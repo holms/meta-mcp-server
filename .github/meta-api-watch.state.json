@@ -1,0 +1,16 @@
+{
+  "graph-api": {
+    "latest_version": "v26.0",
+    "latest_released": "July 29, 2026",
+    "latest_until": "TBD",
+    "table_hash": "459c4538f5f4d522"
+  },
+  "threads": {
+    "latest_date": "December 14, 2026",
+    "fingerprint": "fdb6d03318e2078e"
+  },
+  "instagram-platform": {
+    "latest_date": "February 16, 2027",
+    "fingerprint": "9864f26348e8002a"
+  }
+}

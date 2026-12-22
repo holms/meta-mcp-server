@@ -1,0 +1,85 @@
+name: Meta API watch
+
+# Monthly check of Meta's developer changelogs (Graph/Marketing API versions,
+# Threads, Instagram Platform). Opens a deduplicated issue when something
+# new appears so API changes don't surprise a release. All fetches go through
+# headless Chromium because Meta's edge bot-blocks plain HTTP clients.
+
+on:
+  schedule:
+    - cron: "17 6 1 * *" # 1st of each month, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write # commit the updated state file
+  issues: write # open the change notification
+
+concurrency:
+  group: meta-api-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright + Chromium
+        run: |
+          mkdir -p /tmp/watch && cd /tmp/watch
+          npm init -y >/dev/null
+          npm i playwright@1.56.1 --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          cp "$GITHUB_WORKSPACE/scripts/watch-meta-api.mjs" .
+
+      - name: Check changelogs
+        id: check
+        working-directory: /tmp/watch
+        env:
+          STATE_PATH: ${{ github.workspace }}/.github/meta-api-watch.state.json
+          GITHUB_OUTPUT: ${{ github.output }}
+          GITHUB_STEP_SUMMARY: ${{ github.summary }}
+        run: node watch-meta-api.mjs
+
+      - name: Persist state
+        if: steps.check.outputs.changed == 'true' || steps.check.outputs.seed == 'true'
+        run: |
+          cp /tmp/meta-api-watch-next-state.json .github/meta-api-watch.state.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/meta-api-watch.state.json
+          git commit -m "chore: update meta-api-watch state" || true
+          git push || true
+
+      - name: Open issue on change
+        if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Dedupe: don't open a second issue while one is already open.
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "meta-api-watch in:title" --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "An open meta-api-watch issue already exists — skipping."
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "[meta-api-watch] Meta API changelog update detected" \
+            --body "$(cat <<'BODY'
+          The monthly Meta API watch detected a change in Meta's developer changelogs.
+
+          See the workflow run summary for which source changed:
+          ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          ### What to check
+          - **Graph/Marketing API**: compare the new version's changelog at https://developers.facebook.com/docs/graph-api/changelog/versions/ against `META_GRAPH_API_VERSION` / `DEFAULT_GRAPH_API_VERSION` in `src/constants.ts`. Bump the default if a new version is out, after checking for breaking changes in fields/edges we use.
+          - **Threads**: https://developers.facebook.com/documentation/threads/changelog — check for new post types, fields, or permission changes relevant to `src/tools/threads.ts`.
+          - **Instagram Platform**: https://developers.facebook.com/documentation/instagram-platform/changelog — check `src/tools/instagram.ts`.
+          - Close this issue once reviewed (the watcher will not reopen it while it stays open).
+          BODY
+          )"
